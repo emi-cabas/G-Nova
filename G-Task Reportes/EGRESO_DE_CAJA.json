@@ -1,0 +1,177 @@
+{
+  "CABECERA_DEL_COMPROBANTE": [
+    {
+      "CBT_NUMERO": "202508000066711",
+      "TCO_CODIGO": "CCA",
+      "PVT_NUMERO": "00016",
+      "CBT_NUMERO_LEGAL": "00000086",
+      "CBT_FECHA_CARGA": "29/08/25",
+      "USR_CODIGO_CARGA": "15",
+      "CBT_FECHA_EMISION": "29/08/25",
+      "EJC_CODIGO": "2025",
+      "PEC_CODIGO": "8",
+      "ACO_NUMERO": "",
+      "MON_CODIGO": "1",
+      "PIV_CODIGO": "2025/08",
+      "CBT_NOTAS": "",
+      "CBT_CANTIDAD_HOJAS": "",
+      "TIV_CODIGO": "RI",
+      "CBT_CUIT": "",
+      "CBT_RAZON_SOCIAL": "COOPERATIVA DE PROVISION DE ENERGIA ELECTRICA, VIV",
+      "CBT_IMPORTE_GRAVADO_POR_IVA": "",
+      "CBT_IMPORTE_NETO": "",
+      "CBT_IMPORTE_BRUTO": "0",
+      "CBT_SALDO": "0",
+      "CBT_DOMICILIO": "LUIS MONTI 434",
+      "EST_CODIGO": "D",
+      "EMP_NUMERO": "1",
+      "PRS_NUMERO": "1",
+      "LOC_NUMERO": "2126",
+      "CBT_FECHA_IMPRESION": "",
+      "USR_CODIGO_IMPRESION": "",
+      "ACT_NUMERO_AFIP": "",
+      "ACT_NUMERO_IIBB": "",
+      "CBT_CUOTAS": "N",
+      "CBT_PERIODO": "",
+      "SCA_NUMERO": "",
+      "SCA_DESCRIPCION": "",
+      "SRU_NUMERO": "",
+      "SRU_DESCRIPCION": "",
+      "TPC_CODIGO": "",
+      "CBP_NUMERO": "",
+      "TAI_CODIGO": "5",
+      "CBT_NUMERO_AUTORIZACION": "55555555",
+      "CBT_FECHA_VENC_AUTORIZACION": "31/12/99",
+      "USR_CODIGO_VENDEDOR": "",
+      "CBT_DESCRIPCION_ENCABEZADO": "",
+      "CBT_DESCRIPCION_PIE": "",
+      "CDT_CODIGO": "",
+      "SUM_NUMERO": "",
+      "CAA_NUMERO_ORIGEN": "202508000000021",
+      "CAA_NUMERO_DESTINO": "202508000000021",
+      "CBT_NUMERO_ORIGEN": "",
+      "CLP_NUMERO": "0",
+      "CBT_NUMERO_EXTERNO": "",
+      "SCP_DESCRIPCION": "",
+      "SCP_NUMERO": "",
+      "CAJERO": " URRA ROMERO, JONATHAN SEBASTIAN",
+      "CAJA": "CAJA Nº 2",
+      "ARQUEO": "5",
+      "CAA_FECHA_APERTURA": "29/08/25",
+      "CAA_FECHA_CIERRE": "29/08/25",
+      "TCO_DESCRIPCION": "CIERRE CAJA",
+      "TCO_LETRA": "C",
+      "TAI_DESCRIPCION": "INTERNO",
+      "TIV_DESCRIPCION": "RESPONSABLE INSCRIPTO"
+    }
+  ],
+  "CABECERA_ADICIONALES": [],
+  "ITEMS_DEL_COMPROBANTE": [
+    {
+      "CONCEPTO": "EFECTIVO",
+      "NOMBRE": "EFECTIVO",
+      "IMPORTE": "7994800"
+    },
+    {
+      "CONCEPTO": "EFECTIVO",
+      "NOMBRE": "EGRESO EFECTIVO",
+      "IMPORTE": "-7994800"
+    },
+    {
+      "CONCEPTO": "TRANSFERENCIA",
+      "NOMBRE": "TRANSFERENCIA",
+      "IMPORTE": "0"
+    },
+    {
+      "CONCEPTO": "TRANSFERENCIA",
+      "NOMBRE": "EGRESO TRANSFERENCIA",
+      "IMPORTE": "0"
+    },
+    {
+      "CONCEPTO": "QR",
+      "NOMBRE": "QR",
+      "IMPORTE": "3736500"
+    },
+    {
+      "CONCEPTO": "QR",
+      "NOMBRE": "QR EGRESO",
+      "IMPORTE": "-3736500"
+    },
+    {
+      "CONCEPTO": "CHEQUE",
+      "NOMBRE": "CHEQUE",
+      "IMPORTE": "0"
+    },
+    {
+      "CONCEPTO": "CHEQUE",
+      "NOMBRE": "EGRESO CHEQUE",
+      "IMPORTE": "0"
+    },
+    {
+      "CONCEPTO": "TARJETAS",
+      "NOMBRE": "MASTER CARD DEBITO ",
+      "IMPORTE": "2157000"
+    },
+    {
+      "CONCEPTO": "TARJETAS",
+      "NOMBRE": "VISA DEBITO",
+      "IMPORTE": "667400"
+    },
+    {
+      "CONCEPTO": "TARJETAS",
+      "NOMBRE": "MASTER CARD DEBITO ",
+      "IMPORTE": "-2157000"
+    },
+    {
+      "CONCEPTO": "TARJETAS",
+      "NOMBRE": "VISA DEBITO",
+      "IMPORTE": "-667400"
+    }
+  ],
+  "ITEMS_DEL_COMPROBANTE_ADICIONAL": [],
+  "EMPRESA_PROPIA": [
+    {
+      "EMP_NUMERO": "1",
+      "EMP_RAZON_SOCIAL": "COOPERATIVA DE PROVISION DE ENERGIA ELECTRICA, VIV",
+      "EMP_DENOMINACION_COMERCIAL": "C.E.E.Z.",
+      "EMP_CUIT": "",
+      "TIV_CODIGO": "RI",
+      "EMP_FECHA_ALTA_PRO": "01/01/00",
+      "EMP_FECHA_BAJA_PRO": "",
+      "EMP_OBSERVACION": "",
+      "EMP_TITULAR_CHEQUES": "",
+      "EMP_PROPIA": "S",
+      "EMP_PROVEEDOR": "S",
+      "EMP_CLIENTE": "N",
+      "EMP_FECHA_ALTA_CLI": "01/01/20",
+      "EMP_FECHA_BAJA_CLI": "",
+      "EMP_CATEGORIA_MONOTRIBUTO": "",
+      "TID_CODIGO": "CUT",
+      "EMP_DOCUMENTO_NUMERO": "30545814583",
+      "EMP_FECHA_ALTA": "16/09/55",
+      "USR_NUMERO_CARGA": "3",
+      "EMP_APELLIDOS": "",
+      "EMP_NOMBRES": "",
+      "EST_CODIGO_PRO": "H",
+      "EST_CODIGO_CLI": "",
+      "EMP_LIMITE_CREDITO": "0",
+      "EST_CODIGO_CREDITO": "",
+      "EMP_NUMERO_TRANSPORTE": "",
+      "CTA_NUMERO": "0",
+      "EMP_FECHA_NACIMIENTO": "",
+      "PRS_NUMERO": "",
+      "EMP_DOMICILIO": "LUIS MONTI 434",
+      "LOC_NUMERO": "2126",
+      "EMP_TELEFONO": "",
+      "EMP_EMAIL": "",
+      "EMP_PROFESION": "",
+      "IDCLIENTE": "",
+      "EMP_INCUM_FISCAL_AFIP": "",
+      "EMP_NUMERO_CLIENTE": "",
+      "EMP_NUMERO_PROVEEDOR": "",
+      "TIV_DESCRIPCION": "RESPONSABLE INSCRIPTO",
+      "LOC_DESCRIPCION": "ZAPALA",
+      "PRV_DESCRIPCION": "NEUQUEN"
+    }
+  ]
+}

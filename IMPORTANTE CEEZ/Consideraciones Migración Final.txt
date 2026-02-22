@@ -1,0 +1,11 @@
+Pedir la tabla de accionistas correctamente.
+Lo que es energia sale con CEEZ
+lo que es sepelio sale con CAI
+
+Antes de migrar cuando limpiemos el sistema vamos a ponerle al PVTA 00015 que tiene tipo de autorizacion CAI. Necesitamos que venga el TAI_CODIGO relleno.
+Eliminar localidad 1521 y plottier
+
+El TCO código puede ser ALITA. El proceso sería llamar a ALITA que lo querés anular.
+
+
+

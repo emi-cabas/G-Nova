@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Reportes y Comprobantes</title>
+    <!-- CDN para jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.13/jspdf.plugin.autotable.min.js"></script>
+    <!-- Librería para generación de códigos de barras -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            // Verificación de carga de bibliotecas
+            if (window.jspdf) {
+                console.log("jsPDF se ha cargado correctamente.");
+            } else {
+                console.error("Error al cargar jsPDF.");
+            }
+        });
+
+        // Verificar que jsPDF se ha cargado correctamente
+        function isJsPdfLoaded() {
+            return !!window.jspdf;
+        }
+
+        // Función para recibir datos JSON desde aplicaciones externas (C# u otras)
+        function receiveData(jsonData) {
+            try {
+                const data = JSON.parse(jsonData);
+                console.log("Datos recibidos desde aplicación externa:", data);
+                return generarReporte(data);
+            } catch (error) {
+                console.error("Error al procesar los datos recibidos:", error);
+                mostrarMensaje('error', 'Error al procesar los datos: ' + error.message);
+                return false;
+            }
+        }
+
+        /**
+         * Función principal que identifica el tipo de comprobante y llama al generador correspondiente
+         */
+        function generarReporte(data) {
+            if (!window.jspdf) {
+                mostrarMensaje('error', 'La biblioteca jsPDF no está disponible');
+                return false;
+            }
+
+            // Extraer información básica
+            const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+            const tipoComprobante = cabeceraComprobante.TCO_CODIGO || '';
+            
+            mostrarMensaje('info', `Procesando comprobante tipo: ${tipoComprobante}`);
+            
+            try {
+                const { jsPDF } = window.jspdf;
+                // Crear documento A4
+                const doc = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                // Determinar qué tipo de comprobante es y llamar al generador correspondiente
+                let resultado = false;
+                
+                switch(tipoComprobante) {
+                    case 'FCCSB':
+                    case 'FCCSA':
+                    case 'FCSC':
+                        resultado = generarFacturaServicio(doc, data);
+                        break;
+                    case 'PMS':
+                    case 'PMC':
+                        resultado = generarPedidoMateriales(doc, data);
+                        break;
+                    case 'NP':
+                        resultado = generarNotaPedido(doc, data);
+                        break;
+                    case 'PA':
+                        resultado = generarPedidoDemandaAnual(doc, data);
+                        break;
+                    default:
+                        // Generador genérico para cualquier otro tipo
+                        resultado = generarComprobanteGenerico(doc, data);
+                        break;
+                }
+
+                if (resultado) {
+                    mostrarMensaje('success', 'Comprobante generado exitosamente');
+                    return true;
+                } else {
+                    mostrarMensaje('error', 'Error al generar el comprobante');
+                    return false;
+                }
+            } catch (error) {
+                console.error("Error durante la generación del comprobante:", error);
+                mostrarMensaje('error', `Error: ${error.message}`);
+                return false;
+            }
+        }
+
+        /**
+         * Generador para facturas de servicios (FCCSB, FCCSA, FCSC)
+         */
+        function generarFacturaServicio(doc, data) {
+            try {
+                // Extraer datos del JSON
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const itemsComprobante = data.ITEMS_DEL_COMPROBANTE || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                
+                // 1. Configuración de página y márgenes
+                const margenIzq = 15;
+                const margenDer = 195;
+                let posY = 15;
+                
+                // 2. Datos de la empresa y encabezado
+                const datosEmpresa = {
+                    nombre: empresaPropia.EMP_RAZON_SOCIAL || empresaPropia.EMP_DENOMINACION_COMERCIAL || "Empresa sin nombre",
+                    direccion: empresaPropia.EMP_DOMICILIO || "",
+                    localidad: empresaPropia.LOC_DESCRIPCION || "",
+                    provincia: empresaPropia.PRV_DESCRIPCION || "",
+                    cuit: empresaPropia.EMP_DOCUMENTO_NUMERO || "",
+                    tipoComprobante: cabeceraComprobante.TCO_LETRA || "",
+                    numeroComprobante: `${cabeceraComprobante.TCO_CODIGO || ""} ${cabeceraComprobante.PVT_NUMERO || ""} ${cabeceraComprobante.CBT_NUMERO_LEGAL || ""}`,
+                    fechaEmision: formatearFecha(cabeceraComprobante.CBT_FECHA_EMISION),
+                    codigoComprobante: cabeceraComprobante.TCO_CODIGO || "",
+                    descripcionComprobante: cabeceraComprobante.TCO_DESCRIPCION || "FACTURA",
+                };
+                
+                // 3. Datos del cliente
+                const datosCliente = {
+                    nombre: cabeceraComprobante.CBT_RAZON_SOCIAL || "",
+                    documento: cabeceraComprobante.CBT_CUIT || "",
+                    domicilio: cabeceraComprobante.CBT_DOMICILIO || "", 
+                    localidad: cabeceraComprobante.LOC_DESCRIPCION || "",
+                    tipoIva: cabeceraComprobante.TIV_DESCRIPCION || "",
+                    numeroCliente: cabeceraComprobante.EMP_NUMERO || "",
+                    numeroSuministro: cabeceraComprobante.SUM_NUMERO || "",
+                    categoria: cabeceraComprobante.CATEGORIA || "",
+                    numeroMedidor: cabeceraComprobante.NUMERO_MEDIDOR || ""
+                };
+                
+                // 4. Generación de secciones del documento
+                posY = generarEncabezado(doc, datosEmpresa, margenIzq, posY, margenDer);
+                posY += 5;
+                posY = generarDatosCliente(doc, datosCliente, margenIzq, posY);
+                posY += 10;
+                
+                // 5. Generar tabla de items
+                const items = itemsComprobante.map(item => ({
+                    concepto: item.CIT_DESCRIPCION,
+                    unidad: "Unidad",
+                    cantidad: parseFloat(item.CIT_CANTIDAD) || 1,
+                    precioUnitario: parseFloat(item.CIT_PRECIO_UNITARIO) || 0,
+                    subtotal: parseFloat(item.CIT_IMPORTE) || 0
+                }));
+                
+                posY = generarTablaItems(doc, items, margenIzq, posY);
+                
+                // 6. Totales
+                posY += 5;
+                const totalNeto = parseFloat(cabeceraComprobante.CBT_IMPORTE_NETO || 0);
+                const totalIva = parseFloat(cabeceraComprobante.CBT_IMPORTE_BRUTO || 0) - totalNeto;
+                const totalGeneral = parseFloat(cabeceraComprobante.CBT_IMPORTE_BRUTO || 0);
+                
+                const totales = {
+                    subtotal: totalNeto,
+                    impuestos: totalIva,
+                    total: totalGeneral
+                };
+                
+                posY = generarTotales(doc, totales, margenIzq, posY, margenDer);
+                
+                // 7. Deuda vencida
+                posY += 5;
+                const deudaVencida = parseFloat(cabeceraComprobante.DEUDA_VENCIDA || 0);
+                posY = generarDeudaVencida(doc, deudaVencida, margenIzq, posY, margenDer);
+                posY += 5;
+                
+                // 8. Pie con información de autorización
+                const autorizacion = {
+                    codigoBarras: cabeceraComprobante.CODIGO_BARRAS || "",
+                    codigoAutorizacion: cabeceraComprobante.CBT_NUMERO_AUTORIZACION || "",
+                    fechaVencimiento: formatearFecha(cabeceraComprobante.CBT_FECHA_VENC_AUTORIZACION),
+                    codigoComprobante: cabeceraComprobante.CBT_NUMERO || "",
+                    tipoAutorizacion: cabeceraComprobante.TAI_DESCRIPCION || "CESP"
+                };
+                
+                generarPieComprobante(doc, autorizacion, margenIzq, posY);
+                
+                // 9. Guardar PDF
+                const nombreArchivo = `Factura_${cabeceraComprobante.TCO_CODIGO}_${cabeceraComprobante.CBT_NUMERO_LEGAL || 'SN'}.pdf`;
+                doc.save(nombreArchivo);
+                
+                return true;
+            } catch (error) {
+                console.error("Error al generar factura de servicio:", error);
+                return false;
+            }
+        }
+
+        /**
+         * Generador para pedidos de materiales (PMS, PMC)
+         */
+        function generarPedidoMateriales(doc, data) {
+            try {
+                // Extraer datos del JSON
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const itemsComprobante = data.ITEMS_DEL_COMPROBANTE || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                const cabeceraAdicionales = data.CABECERA_ADICIONALES?.[0] || {};
+                const itemsAdicionales = data.ITEMS_DEL_COMPROBANTE_ADICIONAL || [];
+                
+                // 1. Configuración de página y márgenes
+                const margenIzq = 15;
+                const margenDer = 195;
+                let posY = 15;
+                
+                // 2. Datos de la empresa y encabezado
+                const datosEmpresa = {
+                    nombre: empresaPropia.EMP_RAZON_SOCIAL || "Empresa sin nombre",
+                    direccion: empresaPropia.EMP_DOMICILIO || "",
+                    localidad: empresaPropia.LOC_DESCRIPCION || "",
+                    provincia: empresaPropia.PRV_DESCRIPCION || "",
+                    cuit: empresaPropia.EMP_DOCUMENTO_NUMERO || "",
+                    tipoComprobante: cabeceraComprobante.TCO_LETRA || "X",
+                    numeroComprobante: `${cabeceraComprobante.TCO_CODIGO || ""} ${cabeceraComprobante.PVT_NUMERO || ""} ${cabeceraComprobante.CBT_NUMERO_LEGAL || cabeceraComprobante.CBT_NUMERO || ""}`,
+                    fechaEmision: formatearFecha(cabeceraComprobante.CBT_FECHA_EMISION),
+                    codigoComprobante: cabeceraComprobante.TCO_CODIGO || "",
+                    descripcionComprobante: cabeceraComprobante.TCO_DESCRIPCION || "PEDIDO DE MATERIALES",
+                };
+                
+                // 3. Generación de secciones del documento
+                posY = generarEncabezado(doc, datosEmpresa, margenIzq, posY, margenDer);
+                posY += 5;
+                
+                // 4. Datos adicionales específicos para pedidos
+                const datosAdicionales = {
+                    sector: cabeceraAdicionales.SEC_CODIGO || "",
+                    prioridad: cabeceraAdicionales.CBT_PRIORIDAD || "Normal",
+                    encargadoTransporte: cabeceraAdicionales.ENCARGADO_TRANSPORTE || "",
+                    plazoEntrega: cabeceraAdicionales.PLAZO_ENTREGA || "",
+                    tipoEmbalaje: cabeceraAdicionales.TIPO_EMBALAJE_ENVASE || "",
+                    causaEvento: cabeceraAdicionales.CAUSA_EVENTO || "",
+                    descripcionEvento: cabeceraAdicionales.DESCRIPCION_EVENTO || "",
+                    rubroSubrubro: cabeceraAdicionales.GRP_CODIGO_RUBRO || "",
+                    tipoOrdenCompra: cabeceraAdicionales.TIPO_ORDEN_COMPRA || "" // Nuevo campo para PMS
+                };
+                
+                posY = generarDatosPedido(doc, datosAdicionales, margenIzq, posY, cabeceraComprobante.TCO_CODIGO);
+                posY += 10;
+                
+                // 5. Generar tabla de items
+                const items = itemsComprobante.map(item => ({
+                    codigo: item.CPT_NUMERO || "",
+                    concepto: item.CIT_DESCRIPCION,
+                    cantidad: parseFloat(item.CIT_CANTIDAD) || 1,
+                    precioUnitario: parseFloat(item.CIT_PRECIO_UNITARIO) || 0,
+                    subtotal: parseFloat(item.CIT_IMPORTE) || 0
+                }));
+                
+                posY = generarTablaMateriales(doc, items, margenIzq, posY);
+                
+                // 6. Referencias a documentos origen (si existen)
+                if (itemsAdicionales && itemsAdicionales.length > 0) {
+                    posY += 10;
+                    
+                    // Tabla de documentos relacionados
+                    const docRelacionados = itemsAdicionales.map(item => ({
+                        orden: item.CIT_ORDEN || "",
+                        documentoOrigen: item.CBT_NUMERO_ORIGEN || "",
+                        ordenOrigen: item.CIT_ORDEN_ORIGEN || "",
+                        fechaEstimada: formatearFecha(item.FECHA_ESTIMADA_DE_USO) || ""
+                    }));
+                    
+                    posY = generarTablaDocumentosRelacionados(doc, docRelacionados, margenIzq, posY);
+                }
+                
+                // 7. Totales - ahora con verificación de espacio
+                posY += 5;
+                let totalGeneral = 0;
+                items.forEach(item => totalGeneral += item.subtotal);
+                
+                const totales = {
+                    total: totalGeneral
+                };
+                
+                posY = generarTotales(doc, totales, margenIzq, posY, margenDer);
+                
+                // 8. Sección de firmas - ahora con verificación de espacio
+                posY += 15;
+                posY = generarSeccionFirmas(doc, margenIzq, posY, margenDer);
+                
+                // 9. Agregar número de página
+                agregarNumeroPagina(doc);
+                
+                // 10. Guardar PDF
+                const nombreArchivo = `Pedido_${cabeceraComprobante.TCO_CODIGO}_${cabeceraComprobante.CBT_NUMERO || 'SN'}.pdf`;
+                doc.save(nombreArchivo);
+                
+                return true;
+            } catch (error) {
+                console.error("Error al generar pedido de materiales:", error);
+                return false;
+            }
+        }
+
+        /**
+         * Generador para notas de pedido (NP)
+         */
+        function generarNotaPedido(doc, data) {
+            try {
+                // Extraer datos del JSON
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const itemsComprobante = data.ITEMS_DEL_COMPROBANTE || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                const cabeceraAdicionales = data.CABECERA_ADICIONALES?.[0] || {};
+                const itemsAdicionales = data.ITEMS_DEL_COMPROBANTE_ADICIONAL || [];
+                
+                // 1. Configuración de página y márgenes
+                const margenIzq = 15;
+                const margenDer = 195;
+                let posY = 15;
+                
+                // 2. Datos de la empresa y encabezado
+                const datosEmpresa = {
+                    nombre: empresaPropia.EMP_RAZON_SOCIAL || empresaPropia.EMP_DENOMINACION_COMERCIAL || "Empresa sin nombre",
+                    direccion: empresaPropia.EMP_DOMICILIO || "",
+                    localidad: empresaPropia.LOC_DESCRIPCION || "",
+                    provincia: empresaPropia.PRV_DESCRIPCION || "",
+                    cuit: empresaPropia.EMP_DOCUMENTO_NUMERO || "",
+                    tipoComprobante: cabeceraComprobante.TCO_LETRA || "X",
+                    numeroComprobante: `${cabeceraComprobante.TCO_CODIGO || ""} ${cabeceraComprobante.PVT_NUMERO || ""} ${cabeceraComprobante.CBT_NUMERO_LEGAL || cabeceraComprobante.CBT_NUMERO || ""}`,
+                    fechaEmision: formatearFecha(cabeceraComprobante.CBT_FECHA_EMISION),
+                    codigoComprobante: cabeceraComprobante.TCO_CODIGO || "",
+                    descripcionComprobante: cabeceraComprobante.TCO_DESCRIPCION || "NOTA DE PEDIDO",
+                };
+                
+                // 3. Generación de secciones del documento
+                posY = generarEncabezado(doc, datosEmpresa, margenIzq, posY, margenDer);
+                posY += 5;
+                
+                // 4. Datos adicionales específicos para la nota de pedido
+                const datosAdicionales = {
+                    sector: cabeceraAdicionales.SEC_CODIGO || "",
+                    prioridad: cabeceraAdicionales.CBT_PRIORIDAD || "Normal",
+                    encargadoTransporte: cabeceraAdicionales.ENCARGADO_TRANSPORTE || "",
+                    plazoEntrega: cabeceraAdicionales.PLAZO_ENTREGA || "",
+                    tipoEmbalaje: cabeceraAdicionales.TIPO_EMBALAJE_ENVASE || "",
+                    causaEvento: cabeceraAdicionales.CAUSA_EVENTO || "",
+                    descripcionEvento: cabeceraAdicionales.DESCRIPCION_EVENTO || "",
+                    rubroSubrubro: cabeceraAdicionales.GRP_CODIGO_RUBRO || ""
+                };
+                
+                posY = generarDatosPedido(doc, datosAdicionales, margenIzq, posY, cabeceraComprobante.TCO_CODIGO);
+                posY += 10;
+                
+                // 5. Generar tabla de items
+                const items = itemsComprobante.map(item => ({
+                    codigo: item.CPT_NUMERO || "",
+                    concepto: item.CIT_DESCRIPCION,
+                    cantidad: parseFloat(item.CIT_CANTIDAD) || 1,
+                    precioUnitario: parseFloat(item.CIT_PRECIO_UNITARIO) || 0,
+                    subtotal: parseFloat(item.CIT_IMPORTE) || 0
+                }));
+                
+                posY = generarTablaMateriales(doc, items, margenIzq, posY);
+                
+                // 6. Referencias a documentos origen (si existen)
+                if (itemsAdicionales && itemsAdicionales.length > 0) {
+                    posY += 10;
+                    doc.setFillColor(230, 230, 230);
+                    doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+                    
+                    doc.setFontSize(10);
+                    doc.setFont("helvetica", "bold");
+                    doc.text("DOCUMENTOS RELACIONADOS", margenIzq + 1, posY + 4.5);
+                    posY += 8;
+                    
+                    // Tabla de documentos relacionados
+                    const docRelacionados = itemsAdicionales.map(item => ({
+                        orden: item.CIT_ORDEN || "",
+                        documentoOrigen: item.CBT_NUMERO_ORIGEN || "",
+                        ordenOrigen: item.CIT_ORDEN_ORIGEN || "",
+                        fechaEstimada: formatearFecha(item.FECHA_ESTIMADA_DE_USO) || ""
+                    }));
+                    
+                    posY = generarTablaDocumentosRelacionados(doc, docRelacionados, margenIzq, posY);
+                }
+                
+                // 7. Totales - con verificación de espacio
+                posY += 5;
+                let totalGeneral = 0;
+                items.forEach(item => totalGeneral += item.subtotal);
+                
+                const totales = {
+                    total: totalGeneral
+                };
+                
+                posY = generarTotales(doc, totales, margenIzq, posY, margenDer);
+                
+                // 8. Sección de firmas - con verificación de espacio
+                posY += 15;
+                posY = generarSeccionFirmas(doc, margenIzq, posY, margenDer);
+                
+                // 9. Agregar número de página
+                agregarNumeroPagina(doc);
+                
+                // 10. Guardar PDF
+                const nombreArchivo = `NotaPedido_${cabeceraComprobante.TCO_CODIGO}_${cabeceraComprobante.CBT_NUMERO || 'SN'}.pdf`;
+                doc.save(nombreArchivo);
+                
+                return true;
+            } catch (error) {
+                console.error("Error al generar nota de pedido:", error);
+                return false;
+            }
+        }
+
+        /**
+         * Generador para pedidos de demanda anual (PA)
+         */
+        function generarPedidoDemandaAnual(doc, data) {
+            try {
+                // Extraer datos del JSON
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const itemsComprobante = data.ITEMS_DEL_COMPROBANTE || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                const cabeceraAdicionales = data.CABECERA_ADICIONALES?.[0] || {};
+                
+                // 1. Configuración de página y márgenes
+                const margenIzq = 15;
+                const margenDer = 195;
+                let posY = 15;
+                
+                // 2. Datos de la empresa y encabezado
+                const datosEmpresa = {
+                    nombre: empresaPropia.EMP_RAZON_SOCIAL || empresaPropia.EMP_DENOMINACION_COMERCIAL || "Empresa sin nombre",
+                    direccion: empresaPropia.EMP_DOMICILIO || "",
+                    localidad: empresaPropia.LOC_DESCRIPCION || "",
+                    provincia: empresaPropia.PRV_DESCRIPCION || "",
+                    cuit: empresaPropia.EMP_DOCUMENTO_NUMERO || "",
+                    tipoComprobante: cabeceraComprobante.TCO_LETRA || "X",
+                    numeroComprobante: `${cabeceraComprobante.TCO_CODIGO || ""} ${cabeceraComprobante.PVT_NUMERO || ""} ${cabeceraComprobante.CBT_NUMERO_LEGAL || cabeceraComprobante.CBT_NUMERO || ""}`,
+                    fechaEmision: formatearFecha(cabeceraComprobante.CBT_FECHA_EMISION),
+                    codigoComprobante: cabeceraComprobante.TCO_CODIGO || "",
+                    descripcionComprobante: cabeceraComprobante.TCO_DESCRIPCION || "PEDIDO DE DEMANDA ANUAL",
+                };
+                
+                // 3. Generación de secciones del documento
+                posY = generarEncabezado(doc, datosEmpresa, margenIzq, posY, margenDer);
+                posY += 5;
+                
+                // 4. Datos adicionales específicos para pedidos de demanda anual
+                const datosAdicionales = {
+                    sector: cabeceraAdicionales.SEC_CODIGO || "",
+                    prioridad: cabeceraAdicionales.CBT_PRIORIDAD || "Normal",
+                    encargadoTransporte: cabeceraAdicionales.ENCARGADO_TRANSPORTE || "",
+                    plazoEntrega: cabeceraAdicionales.PLAZO_ENTREGA || "",
+                    tipoEmbalaje: cabeceraAdicionales.TIPO_EMBALAJE_ENVASE || "",
+                    causaEvento: cabeceraAdicionales.CAUSA_EVENTO || "",
+                    descripcionEvento: cabeceraAdicionales.DESCRIPCION_EVENTO || "",
+                    rubroSubrubro: cabeceraAdicionales.GRP_CODIGO_RUBRO || ""
+                };
+                
+                posY = generarDatosPedido(doc, datosAdicionales, margenIzq, posY, cabeceraComprobante.TCO_CODIGO);
+                posY += 10;
+                
+                // 5. Generar tabla de items
+                const items = itemsComprobante.map(item => ({
+                    codigo: item.CPT_NUMERO || "",
+                    concepto: item.CIT_DESCRIPCION,
+                    cantidad: parseFloat(item.CIT_CANTIDAD) || 1,
+                    saldo: parseFloat(item.CIT_SALDO) || 0,
+                    precioUnitario: parseFloat(item.CIT_PRECIO_UNITARIO) || 0,
+                    subtotal: parseFloat(item.CIT_IMPORTE) || 0
+                }));
+                
+                posY = generarTablaMaterialesDemandaAnual(doc, items, margenIzq, posY);
+                
+                // 6. Totales - con verificación de espacio
+                posY += 5;
+                let totalGeneral = 0;
+                items.forEach(item => totalGeneral += item.subtotal);
+                
+                const totales = {
+                    total: totalGeneral
+                };
+                
+                posY = generarTotales(doc, totales, margenIzq, posY, margenDer);
+                
+                // 7. Sección informativa sobre demanda anual
+                posY += 10;
+                
+                // Verificar si hay espacio para la nota informativa
+                const espacioNecesarioNota = 25;
+                if (posY + espacioNecesarioNota > doc.internal.pageSize.getHeight() - 30) {
+                    doc.addPage();
+                    posY = 30;
+                }
+                
+                doc.setFillColor(245, 245, 245);
+                doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 20, 'F');
+                
+                doc.setFontSize(9);
+                doc.setFont("helvetica", "italic");
+                doc.text("Nota: Este documento representa una previsión de materiales para la demanda anual. Las cantidades y plazos pueden estar sujetos a modificaciones según necesidades operativas.", 
+                        margenIzq + 5, posY + 10, { maxWidth: doc.internal.pageSize.getWidth() - (margenIzq * 2) - 10 });
+                
+                posY += 25;
+                
+                // 8. Sección de firmas - con verificación de espacio
+                posY = generarSeccionFirmas(doc, margenIzq, posY, margenDer);
+                
+                // 9. Agregar número de página
+                agregarNumeroPagina(doc);
+                
+                // 10. Guardar PDF
+                const nombreArchivo = `PedidoDemandaAnual_${cabeceraComprobante.TCO_CODIGO}_${cabeceraComprobante.CBT_NUMERO || 'SN'}.pdf`;
+                doc.save(nombreArchivo);
+                
+                return true;
+            } catch (error) {
+                console.error("Error al generar pedido de demanda anual:", error);
+                return false;
+            }
+        }
+
+        /**
+         * Genera el encabezado común para todos los comprobantes
+         */
+        function generarEncabezado(doc, empresa, margenIzq, posY, margenDer) {
+            const anchoTotal = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            const alturaEncabezado = 35;
+            
+            // Fondo gris para todo el encabezado
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, anchoTotal, alturaEncabezado, 'F');
+            
+            // Distribución del encabezado
+            const anchoIzquierdo = anchoTotal * 0.45;
+            const anchoCentral = anchoTotal * 0.10;
+            const anchoDerecho = anchoTotal * 0.45;
+            
+            // Variable para el posicionamiento del texto de la empresa
+            let nombreEmpresaX = margenIzq + 10;
+            let nombreEmpresaY = posY + 10;
+            
+            // Información de la empresa - LADO IZQUIERDO
+            doc.setFontSize(12);
+            doc.setFont("helvetica", "bold");
+            
+            const nombreEmpresa = empresa.nombre || "";
+            const maxLongitud = 28; // Reducido a 28 caracteres por línea como en el archivo de referencia
+            
+            console.log("Nombre de empresa a mostrar:", nombreEmpresa);
+            console.log("Longitud del nombre:", nombreEmpresa ? nombreEmpresa.length : 0);
+            
+            // Manejar el nombre de la empresa según su longitud
+            if (nombreEmpresa.length > maxLongitud) {
+                // Reducir tamaño de fuente para nombres muy largos
+                doc.setFontSize(11);
+                
+                // Dividir en líneas de máximo 28 caracteres
+                const palabras = nombreEmpresa.split(' ');
+                let lineas = [];
+                let lineaActual = '';
+                
+                for (const palabra of palabras) {
+                    if ((lineaActual.length + palabra.length + 1) <= maxLongitud) {
+                        lineaActual += (lineaActual ? ' ' : '') + palabra;
+                    } else {
+                        lineas.push(lineaActual);
+                        lineaActual = palabra;
+                    }
+                }
+                
+                if (lineaActual) {
+                    lineas.push(lineaActual);
+                }
+                
+                // Si no se pudieron formar líneas (por ejemplo, una palabra muy larga)
+                if (lineas.length === 0) {
+                    // Dividir en fragmentos de 28 caracteres exactos
+                    lineas = [];
+                    for (let i = 0; i < nombreEmpresa.length; i += maxLongitud) {
+                        lineas.push(nombreEmpresa.substring(i, i + maxLongitud));
+                    }
+                }
+                
+                // Mostrar cada línea con el espaciado adecuado
+                lineas.forEach((linea, idx) => {
+                    doc.text(linea, nombreEmpresaX, nombreEmpresaY + (idx * 5));
+                });
+            } else {
+                doc.text(nombreEmpresa, nombreEmpresaX, nombreEmpresaY);
+            }
+            
+            // Información adicional de la empresa
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "normal");
+            const yBase = empresa.nombre && empresa.nombre.length > maxLongitud ? nombreEmpresaY + 12 : nombreEmpresaY + 10;
+            doc.text(empresa.direccion || "Dirección: Sin datos", margenIzq + 10, yBase);
+            const localidadCompleta = [empresa.localidad, empresa.provincia].filter(Boolean).join(", ");
+            doc.text(localidadCompleta || "Localidad: Sin datos", margenIzq + 10, yBase + 5);
+            doc.text(`CUIT: ${empresa.cuit || "Sin datos"}`, margenIzq + 10, yBase + 10);
+            
+            // CENTRO - Letra del comprobante
+            const centroHoja = doc.internal.pageSize.getWidth() / 2;
+            
+            // Fondo gris más claro para la sección central
+            doc.setFillColor(240, 240, 240);
+            
+            // Centrar el rectángulo
+            const xRectanguloCentral = centroHoja - (anchoCentral / 2);
+            doc.rect(xRectanguloCentral, posY + 5, anchoCentral, alturaEncabezado - 10, 'F');
+            
+            // Código de comprobante
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "bold");
+            doc.text(empresa.codigoComprobante || "", centroHoja, posY + 12, { align: 'center' });
+            
+            // Letra del comprobante
+            doc.setFontSize(24);
+            doc.setFont("helvetica", "bold");
+            doc.text(empresa.tipoComprobante || "", centroHoja, posY + 25, { align: 'center' });
+            
+            // LADO DERECHO - Tipo de comprobante y datos
+            // Título de comprobante
+            doc.setFontSize(9);
+            doc.setFont("helvetica", "bold");
+            
+            // Ajustar descripción para que quepa
+            const descripcion = empresa.descripcionComprobante || "";
+            if (descripcion.length > 35) {
+                const lineas = descripccionAjustada(descripcion, 35);
+                lineas.forEach((linea, idx) => {
+                    doc.text(linea, margenDer - 5, posY + 10 + (idx * 5), { align: 'right' });
+                });
+            } else {
+                doc.text(descripcion, margenDer - 5, posY + 10, { align: 'right' });
+            }
+            
+            // Número de comprobante
+            doc.setFontSize(9);
+            doc.text(`N°: ${empresa.numeroComprobante || "0000-00000000"}`, margenDer - 5, posY + 18, { align: 'right' });
+            
+            // Fecha de emisión
+            doc.setFontSize(8);
+            doc.text(`Fecha de emisión: ${empresa.fechaEmision || "Sin fecha"}`, margenDer - 5, posY + 25, { align: 'right' });
+            
+            return posY + alturaEncabezado;
+        }
+
+        /**
+         * Función para ajustar textos largos en varias líneas
+         */
+        function descripccionAjustada(texto, maxLongitud) {
+            if (!texto || texto.length <= maxLongitud) return [texto];
+            
+            const palabras = texto.split(' ');
+            const lineas = [];
+            let lineaActual = '';
+            
+            for (const palabra of palabras) {
+                if ((lineaActual.length + palabra.length + 1) <= maxLongitud) {
+                    lineaActual += (lineaActual ? ' ' : '') + palabra;
+                } else {
+                    lineas.push(lineaActual);
+                    lineaActual = palabra;
+                }
+            }
+            
+            if (lineaActual) {
+                lineas.push(lineaActual);
+            }
+            
+            return lineas;
+        }
+
+        /**
+         * Genera la sección de datos del cliente
+         */
+        function generarDatosCliente(doc, cliente, margenIzq, posY) {
+            const inicioY = posY;
+            const anchoSeccion = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, anchoSeccion, 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DATOS DEL CLIENTE", margenIzq + 1, posY + 4.5);
+            posY += 10;
+            
+            // Preparar todos los campos posibles, filtrando los que no tienen valor
+            const todosLosCampos = [
+                {etiqueta: "Razón Social", valor: cliente.nombre || "Sin datos"},
+                {etiqueta: "CUIT/DNI", valor: cliente.documento || "Sin datos"},
+                {etiqueta: "Domicilio", valor: cliente.domicilio || "Sin datos"},
+                {etiqueta: "Localidad", valor: cliente.localidad || "Sin datos"},
+                {etiqueta: "Condición IVA", valor: cliente.tipoIva || "Sin datos"},
+                {etiqueta: "Número Cliente", valor: cliente.numeroCliente || ""},
+                {etiqueta: "Número Suministro", valor: cliente.numeroSuministro || ""},
+                {etiqueta: "Categoría", valor: cliente.categoria || ""},
+                {etiqueta: "Número Medidor", valor: cliente.numeroMedidor || ""}
+            ].filter(campo => campo.valor && campo.valor !== "");
+            
+            // Determinar la mitad para dividir en columnas equilibradas
+            const mitadCampos = Math.ceil(todosLosCampos.length / 2);
+            const columnaIzquierda = todosLosCampos.slice(0, mitadCampos);
+            const columnaDerecha = todosLosCampos.slice(mitadCampos);
+            
+            const mitadAncho = anchoSeccion / 2;
+            
+            // Renderizar columna izquierda
+            let yPosIzq = posY;
+            doc.setFontSize(9);
+            columnaIzquierda.forEach((campo, index) => {
+                doc.setFont("helvetica", "bold");
+                doc.text(`${campo.etiqueta}:`, margenIzq + 1, yPosIzq);
+                doc.setFont("helvetica", "normal");
+                doc.text(campo.valor, margenIzq + 30, yPosIzq);
+                yPosIzq += 5;
+            });
+            
+            // Renderizar columna derecha
+            let yPosDer = posY;
+            columnaDerecha.forEach((campo, index) => {
+                doc.setFont("helvetica", "bold");
+                doc.text(`${campo.etiqueta}:`, margenIzq + mitadAncho + 1, yPosDer);
+                doc.setFont("helvetica", "normal");
+                doc.text(campo.valor, margenIzq + mitadAncho + 50, yPosDer);
+                yPosDer += 5;
+            });
+            
+            // Determinar la altura final de la sección (la mayor de las dos columnas)
+            return Math.max(yPosIzq, yPosDer);
+        }
+
+        /**
+         * Genera la sección de datos específicos para pedidos
+         * Se añade el parámetro tipoComprobante para condicionar campos específicos
+         */
+        function generarDatosPedido(doc, datos, margenIzq, posY, tipoComprobante) {
+            const inicioY = posY;
+            const anchoSeccion = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, anchoSeccion, 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DATOS DEL PEDIDO", margenIzq + 1, posY + 4.5);
+            posY += 10;
+            
+            // Recopilamos todos los campos disponibles
+            let todosCampos = [
+                {etiqueta: "Sector", valor: datos.sector || ""},
+                {etiqueta: "Prioridad", valor: datos.prioridad || "Normal"},
+                {etiqueta: "Encargado de transporte", valor: datos.encargadoTransporte || ""},
+                {etiqueta: "Rubro/SubRubro", valor: datos.rubroSubrubro || ""},
+                {etiqueta: "Plazo de Entrega", valor: datos.plazoEntrega || ""},
+                {etiqueta: "Tipo de Embalaje", valor: datos.tipoEmbalaje || ""}
+            ];
+            
+            // Agregar campo TIPO DE ORDEN DE COMPRA solo para PMS
+            if (tipoComprobante === 'PMS') {
+                todosCampos.push({etiqueta: "TIPO DE ORDEN DE COMPRA", valor: datos.tipoOrdenCompra || ""});
+            }
+            
+            // Filtrar solo los campos que tienen valor
+            todosCampos = todosCampos.filter(campo => campo.valor !== "");
+            
+            // Calcular cuántos campos van en cada columna para un balance equitativo
+            const totalCampos = todosCampos.length;
+            const camposPorColumna = Math.ceil(totalCampos / 2);
+            
+            // Dividir los campos para las columnas
+            const camposColumnasIzq = todosCampos.slice(0, camposPorColumna);
+            const camposColumnasDer = todosCampos.slice(camposPorColumna);
+            
+            // Columna izquierda
+            let yPos = posY;
+            doc.setFontSize(9);
+            camposColumnasIzq.forEach((campo, index) => {
+                doc.setFont("helvetica", "bold");
+                doc.text(`${campo.etiqueta}:`, margenIzq + 1, yPos);
+                doc.setFont("helvetica", "normal");
+                doc.text(campo.valor, margenIzq + 50, yPos); // Espacio amplio para etiquetas largas
+                yPos += 5;
+            });
+            
+            // Columna derecha
+            yPos = posY;
+            const mitadAncho = anchoSeccion / 2;
+            camposColumnasDer.forEach((campo, index) => {
+                doc.setFont("helvetica", "bold");
+                doc.text(`${campo.etiqueta}:`, margenIzq + mitadAncho + 1, yPos);
+                doc.setFont("helvetica", "normal");
+                doc.text(campo.valor, margenIzq + mitadAncho + 50, yPos);
+                yPos += 5;
+            });
+            
+            // Si hay datos de causa y descripción de evento
+            if (datos.causaEvento || datos.descripcionEvento) {
+                // Determinar la altura máxima entre ambas columnas
+                const alturaMaximaColumnas = Math.max(
+                    posY + (camposColumnasIzq.length * 5),
+                    posY + (camposColumnasDer.length * 5)
+                );
+                
+                yPos = alturaMaximaColumnas + 5;
+                
+                doc.setFontSize(9);
+                doc.setFont("helvetica", "bold");
+                doc.text("Causa del Evento:", margenIzq + 1, yPos);
+                doc.setFont("helvetica", "normal");
+                doc.text(datos.causaEvento || "Sin especificar", margenIzq + 40, yPos);
+                yPos += 5;
+                
+                doc.setFont("helvetica", "bold");
+                doc.text("Descripción:", margenIzq + 1, yPos);
+                doc.setFont("helvetica", "normal");
+                
+                // Manejar descripción larga
+                const descripcion = datos.descripcionEvento || "";
+                if (descripcion.length > 80) {
+                    const primeraParte = descripcion.substring(0, 80);
+                    const segundaParte = descripcion.substring(80);
+                    doc.text(primeraParte, margenIzq + 40, yPos);
+                    doc.text(segundaParte, margenIzq + 40, yPos + 5);
+                    yPos += 5;
+                } else {
+                    doc.text(descripcion, margenIzq + 40, yPos);
+                }
+                
+                yPos += 5;
+            } else {
+                // Si no hay causa ni descripción, establecer yPos a la altura máxima de las columnas
+                yPos = Math.max(
+                    posY + (camposColumnasIzq.length * 5),
+                    posY + (camposColumnasDer.length * 5)
+                );
+            }
+            
+            return yPos;
+        }
+
+        /**
+         * Genera tabla para items de facturas
+         */
+        function generarTablaItems(doc, items, margenIzq, posY) {
+            // Verificar si hay suficiente espacio en la página actual para el título y al menos una fila
+            const espacioNecesario = 20; // Altura estimada para título + encabezado tabla
+            if (posY + espacioNecesario > doc.internal.pageSize.getHeight() - 20) {
+                doc.addPage();
+                posY = 20; // Reiniciar posY en la nueva página
+            }
+            
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DETALLE DE CONSUMOS Y CARGOS", margenIzq + 1, posY + 4.5);
+            posY += 8;
+            
+            // Preparar datos para la tabla
+            const datosTabla = items.map(item => [
+                item.concepto,
+                item.unidad,
+                formatearNumero(item.cantidad),
+                formatearMoneda(item.precioUnitario),
+                formatearMoneda(item.subtotal)
+            ]);
+            
+            // Definir las columnas para la tabla
+            const columnasTabla = [
+                { header: 'Concepto', dataKey: 'concepto' },
+                { header: 'Unidad', dataKey: 'unidad' },
+                { header: 'Cant.', dataKey: 'cantidad' },
+                { header: 'Precio Unitario', dataKey: 'precio' },
+                { header: 'Subtotal', dataKey: 'subtotal' }
+            ];
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 9 },
+                columnStyles: {
+                    0: { cellWidth: 'auto', halign: 'left' }, // Concepto alineado a la izquierda - ahora más ancho
+                    1: { cellWidth: 20, halign: 'center' },   // Unidad centrada
+                    2: { cellWidth: 15, halign: 'center' },   // Cant. centrada - máximo 4 dígitos
+                    3: { cellWidth: 35, halign: 'right' },    // Precio alineado a la derecha
+                    4: { cellWidth: 35, halign: 'right' }     // Subtotal alineado a la derecha
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+
+        /**
+         * Genera tabla para materiales (pedidos)
+         */
+        function generarTablaMateriales(doc, items, margenIzq, posY) {
+            // Verificar si hay suficiente espacio en la página actual para el título y al menos una fila
+            const espacioNecesario = 20; // Altura estimada para título + encabezado tabla
+            if (posY + espacioNecesario > doc.internal.pageSize.getHeight() - 20) {
+                doc.addPage();
+                posY = 20; // Reiniciar posY en la nueva página
+            }
+            
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DETALLE DE MATERIALES SOLICITADOS", margenIzq + 1, posY + 4.5);
+            posY += 8;
+            
+            // Preparar datos para la tabla
+            const datosTabla = items.map(item => [
+                item.codigo,
+                item.concepto,
+                formatearNumero(item.cantidad),
+                formatearMoneda(item.precioUnitario),
+                formatearMoneda(item.subtotal)
+            ]);
+            
+            // Definir las columnas para la tabla
+            const columnasTabla = [
+                { header: 'Código', dataKey: 'codigo' },
+                { header: 'Descripción', dataKey: 'descripcion' },
+                { header: 'Cant.', dataKey: 'cantidad' },
+                { header: 'Precio Unit.', dataKey: 'precio' },
+                { header: 'Subtotal', dataKey: 'subtotal' }
+            ];
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 9 },
+                columnStyles: {
+                    0: { cellWidth: 25, halign: 'center' },   // Código centrado - máximo 7 dígitos
+                    1: { cellWidth: 'auto', halign: 'left' }, // Descripción alineada a la izquierda - ahora más ancha
+                    2: { cellWidth: 15, halign: 'center' },   // Cant. centrada - máximo 4 dígitos
+                    3: { cellWidth: 30, halign: 'right' },    // Precio alineado a la derecha
+                    4: { cellWidth: 35, halign: 'right' }     // Subtotal alineado a la derecha
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+
+        /**
+         * Genera tabla para documentos relacionados
+         */
+        function generarTablaDocumentosRelacionados(doc, items, margenIzq, posY) {
+            // Verificar si hay suficiente espacio en la página actual para el título y al menos una fila
+            const espacioNecesario = 20; // Altura estimada para título + encabezado tabla
+            if (posY + espacioNecesario > doc.internal.pageSize.getHeight() - 20) {
+                doc.addPage();
+                posY = 20; // Reiniciar posY en la nueva página
+            }
+            
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DOCUMENTOS RELACIONADOS", margenIzq + 1, posY + 4.5);
+            posY += 8;
+            
+            // Preparar datos para la tabla
+            const datosTabla = items.map(item => [
+                item.orden,
+                item.documentoOrigen,
+                item.ordenOrigen,
+                item.fechaEstimada
+            ]);
+            
+            // Definir las columnas para la tabla
+            const columnasTabla = [
+                { header: 'Orden', dataKey: 'orden' },
+                { header: 'Doc. Origen', dataKey: 'docOrigen' },
+                { header: 'Orden Origen', dataKey: 'ordenOrigen' },
+                { header: 'Fecha Estimada', dataKey: 'fechaEst' }
+            ];
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 9 },
+                columnStyles: {
+                    0: { cellWidth: 15, halign: 'center' },     // Orden centrado
+                    1: { cellWidth: 'auto', halign: 'center' }, // Doc. Origen centrado - ahora más ancho
+                    2: { cellWidth: 25, halign: 'center' },     // Orden Origen centrado
+                    3: { cellWidth: 35, halign: 'center' }      // Fecha Estimada centrada
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+
+        /**
+         * Genera tabla genérica para ítems
+         */
+        function generarTablaGenericaItems(doc, items, margenIzq, posY) {
+            // Preparar datos para la tabla
+            const datosTabla = items.map(item => [
+                item.orden,
+                item.concepto,
+                formatearNumero(item.cantidad),
+                formatearMoneda(item.precioUnitario),
+                formatearMoneda(item.subtotal)
+            ]);
+            
+            // Definir las columnas para la tabla
+            const columnasTabla = [
+                { header: 'Orden', dataKey: 'orden' },
+                { header: 'Descripción', dataKey: 'descripcion' },
+                { header: 'Cant.', dataKey: 'cantidad' },
+                { header: 'Precio Unit.', dataKey: 'precio' },
+                { header: 'Importe', dataKey: 'importe' }
+            ];
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 9 },
+                columnStyles: {
+                    0: { cellWidth: 15, halign: 'center' },    // Orden centrado
+                    1: { cellWidth: 'auto', halign: 'left' },  // Descripción alineada a la izquierda - ahora más ancha
+                    2: { cellWidth: 15, halign: 'center' },    // Cant. centrada - máximo 4 dígitos
+                    3: { cellWidth: 30, halign: 'right' },     // Precio Unit. alineado a la derecha
+                    4: { cellWidth: 30, halign: 'right' }      // Importe alineado a la derecha
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+
+        /**
+         * Genera tabla para materiales de demanda anual (incluyendo columna de saldo)
+         */
+        function generarTablaMaterialesDemandaAnual(doc, items, margenIzq, posY) {
+            // Verificar si hay suficiente espacio en la página actual para el título y al menos una fila
+            const espacioNecesario = 20; // Altura estimada para título + encabezado tabla
+            if (posY + espacioNecesario > doc.internal.pageSize.getHeight() - 20) {
+                doc.addPage();
+                posY = 20; // Reiniciar posY en la nueva página
+            }
+            
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DETALLE DE MATERIALES SOLICITADOS PARA DEMANDA ANUAL", margenIzq + 1, posY + 4.5);
+            posY += 8;
+            
+            // Preparar datos para la tabla - Para demanda anual mostramos la columna de saldo
+            const datosTabla = items.map(item => [
+                item.codigo,
+                item.concepto,
+                formatearNumero(item.cantidad),
+                formatearNumero(item.saldo),
+                formatearMoneda(item.precioUnitario),
+                formatearMoneda(item.subtotal)
+            ]);
+            
+            // Definir las columnas para la tabla
+            const columnasTabla = [
+                { header: 'Código', dataKey: 'codigo' },
+                { header: 'Descripción', dataKey: 'descripcion' },
+                { header: 'Cant.', dataKey: 'cantidad' },
+                { header: 'Saldo', dataKey: 'saldo' },
+                { header: 'Precio Unit.', dataKey: 'precio' },
+                { header: 'Subtotal', dataKey: 'subtotal' }
+            ];
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 9 },
+                columnStyles: {
+                    0: { cellWidth: 25, halign: 'center' },    // Código centrado - máximo 7 dígitos
+                    1: { cellWidth: 'auto', halign: 'left' },  // Descripción alineada a la izquierda - ahora más ancha
+                    2: { cellWidth: 15, halign: 'center' },    // Cant. centrada - máximo 4 dígitos
+                    3: { cellWidth: 15, halign: 'center' },    // Saldo centrado
+                    4: { cellWidth: 30, halign: 'right' },     // Precio Unit. alineado a la derecha
+                    5: { cellWidth: 35, halign: 'right' }      // Subtotal alineado a la derecha
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+        
+        /**
+         * Genera sección de totales
+         */
+        function generarTotales(doc, totales, margenIzq, posY, margenDer) {
+            // Verificar si queda suficiente espacio en la página para los totales
+            const espacioNecesario = 30; // Espacio aproximado para totales
+            if (posY + espacioNecesario > doc.internal.pageSize.getHeight() - 30) {
+                doc.addPage();
+                posY = 30; // Reiniciar posY en la nueva página
+            }
+            
+            const anchoColumna = 80;
+            const posXTotales = margenDer - anchoColumna;
+            
+            // Calcular número de filas según los totales disponibles
+            let numFilas = 0;
+            let altoFila = 7; // Altura de cada fila en mm
+            
+            // Contar filas según los datos disponibles
+            if (totales.subtotal !== undefined) numFilas++;
+            if (totales.impuestos !== undefined) numFilas++;
+            if (totales.total !== undefined) numFilas++; // Total siempre presente
+            
+            // Si no hay más datos que el total, asegurar al menos una fila
+            numFilas = Math.max(numFilas, 1);
+            
+            // Calcular altura del rectángulo según número de filas
+            const alturaRectangulo = numFilas * altoFila;
+            
+            // Dibujar el fondo
+            doc.setFillColor(240, 240, 240);
+            doc.rect(posXTotales, posY, anchoColumna, alturaRectangulo, 'F');
+            
+            doc.setFontSize(10);
+            
+            // Inicializar posición Y para el primer texto
+            let currentY = posY + 5; // Espaciado inicial desde el borde superior
+            
+            // Subtotal (si existe)
+            if (totales.subtotal !== undefined) {
+                doc.setFont("helvetica", "normal");
+                doc.text("Subtotal:", posXTotales + 5, currentY);
+                doc.text(formatearMoneda(totales.subtotal), posXTotales + anchoColumna - 5, currentY, { align: 'right' });
+                currentY += altoFila; // Avanzar a la siguiente fila
+            }
+            
+            // Impuestos (si existe)
+            if (totales.impuestos !== undefined) {
+                doc.setFont("helvetica", "normal");
+                doc.text("Total IVA:", posXTotales + 5, currentY);
+                doc.text(formatearMoneda(totales.impuestos), posXTotales + anchoColumna - 5, currentY, { align: 'right' });
+                currentY += altoFila; // Avanzar a la siguiente fila
+            }
+            
+            // Total (siempre presente)
+            doc.setFont("helvetica", "bold");
+            // Si es la única fila, centrar verticalmente
+            if (numFilas === 1) {
+                currentY = posY + (alturaRectangulo / 2) + 2; // +2 para ajuste visual
+            }
+            doc.text("TOTAL:", posXTotales + 5, currentY);
+            doc.text(formatearMoneda(totales.total), posXTotales + anchoColumna - 5, currentY, { align: 'right' });
+            
+            return posY + alturaRectangulo; // Devolver la nueva posición Y después del rectángulo
+        }
+
+        /**
+         * Genera sección de deuda vencida
+         */
+        function generarDeudaVencida(doc, deudaVencida, margenIzq, posY, margenDer) {
+            const anchoColumna = 80;
+            const posXDeuda = margenDer - anchoColumna;
+            doc.setFillColor(245, 235, 235); // Fondo ligeramente rojizo para destacar
+            doc.rect(posXDeuda, posY, anchoColumna, 15, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DEUDA VENCIDA:", posXDeuda + 5, posY + 10);
+            doc.text(formatearMoneda(deudaVencida), posXDeuda + anchoColumna - 5, posY + 10, { align: 'right' });
+            
+            return posY + 15;
+        }
+
+        /**
+         * Genera pie de comprobante con información de autorización
+         */
+        function generarPieComprobante(doc, autorizacion, margenIzq, posY) {
+            const anchoTotal = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            const alturaSeccion = 25;
+            
+            doc.setFillColor(240, 240, 240);
+            doc.rect(margenIzq, posY, anchoTotal, alturaSeccion, 'F');
+            
+            // Generar código de barras - Ahora usa el campo CODIGO_BARRAS si está disponible
+            // Si no está, se mantiene la compatibilidad usando codigoAutorizacion
+            const codigoBarras = autorizacion.codigoBarras || autorizacion.codigoAutorizacion;
+            if (codigoBarras) {
+                const barcodeDataURL = generarCodigoBarras(codigoBarras);
+                if (barcodeDataURL) {
+                    doc.addImage(barcodeDataURL, 'PNG', margenIzq + 15, posY + 5, 100, 15);
+                }
+            }
+            
+            // Información de autorización
+            const posXDatosAut = margenIzq + 120;
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "normal");
+            doc.text(`Tipo de Autorización: ${autorizacion.tipoAutorizacion || 'CESP'}`, posXDatosAut, posY + 8);
+            doc.text(`N° de Autorización: ${autorizacion.codigoAutorizacion || 'Sin datos'}`, posXDatosAut, posY + 14);
+            doc.text(`Vencimiento: ${autorizacion.fechaVencimiento || 'Sin fecha'}`, posXDatosAut, posY + 20);
+            
+            // Leyenda final
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "italic");
+            doc.text("Este documento es una representación impresa de un Comprobante Digital.", 
+                    margenIzq, posY + alturaSeccion + 10, { maxWidth: anchoTotal, align: 'justify' });
+            
+            return posY + alturaSeccion + 15;
+        }
+
+        /**
+         * Genera sección de firmas para pedidos
+         */
+        function generarSeccionFirmas(doc, margenIzq, posY, margenDer) {
+            // Verificar si queda suficiente espacio en la página para la sección de firmas
+            const espacioNecesario = 45; // Altura aproximada para firmas
+            if (posY + espacioNecesario > doc.internal.pageSize.getHeight() - 30) {
+                doc.addPage();
+                posY = 30; // Reiniciar posY en la nueva página
+            }
+
+            const anchoTotal = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            const anchoFirma = anchoTotal / 3;
+            
+            // Líneas para firmas
+            doc.setDrawColor(100, 100, 100);
+            doc.setLineWidth(0.5);
+            
+            // Firma solicitante
+            doc.line(margenIzq + 10, posY + 20, margenIzq + anchoFirma - 10, posY + 20);
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "normal");
+            doc.text("Firma del Solicitante", margenIzq + anchoFirma/2, posY + 25, { align: 'center' });
+            
+            // Firma autorización
+            doc.line(margenIzq + anchoFirma + 10, posY + 20, margenIzq + (anchoFirma * 2) - 10, posY + 20);
+            doc.text("Firma de Autorización", margenIzq + anchoFirma + (anchoFirma/2), posY + 25, { align: 'center' });
+            
+            // Firma recepción
+            doc.line(margenIzq + (anchoFirma * 2) + 10, posY + 20, margenDer - 10, posY + 20);
+            doc.text("Firma de Recepción", margenIzq + (anchoFirma * 2) + (anchoFirma/2), posY + 25, { align: 'center' });
+            
+            return posY + 30;
+        }
+
+        /**
+         * Genera código de barras
+         */
+        function generarCodigoBarras(codigo) {
+            try {
+                const canvas = document.createElement('canvas');
+                JsBarcode(canvas, codigo, {
+                    format: "CODE128",
+                    width: 1.5,
+                    height: 40,
+                    displayValue: true,
+                    fontSize: 10,
+                    margin: 5
+                });
+                
+                return canvas.toDataURL('image/png');
+            } catch (error) {
+                console.error("Error al generar código de barras:", error);
+                return null;
+            }
+        }
+
+        /**
+         * Funciones de utilidad
+         */
+        function formatearMoneda(valor) {
+            if (valor === undefined || valor === null) return "$ 0,00";
+            return new Intl.NumberFormat('es-AR', { 
+                style: 'currency', 
+                currency: 'ARS',
+                minimumFractionDigits: 2 
+            }).format(valor);
+        }
+
+        function formatearNumero(valor) {
+            if (valor === undefined || valor === null) return "0";
+            return new Intl.NumberFormat('es-AR', { 
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+            }).format(valor);
+        }
+
+        function formatearFecha(fechaString) {
+            if (!fechaString) return "";
+            
+            try {
+                // Detectar el formato de fecha
+                if (fechaString.includes('/')) {
+                    // Formato DD/MM/YY o DD/MM/YYYY
+                    const partes = fechaString.split('/');
+                    if (partes.length === 3) {
+                        const dia = parseInt(partes[0]);
+                        const mes = parseInt(partes[1]) - 1;
+                        let anio = parseInt(partes[2]);
+                        if (anio < 100) anio = anio + 2000;
+                        const fecha = new Date(anio, mes, dia);
+                        
+                        return fecha.toLocaleDateString('es-AR', {
+                            day: '2-digit',
+                            month: '2-digit',
+                            year: 'numeric'
+                        });
+                    }
+                }
+                
+                // Otros formatos
+                const fecha = new Date(fechaString);
+                if (!isNaN(fecha.getTime())) {
+                    return fecha.toLocaleDateString('es-AR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric'
+                    });
+                }
+                
+                // Si no se pudo convertir, devolver el original
+                return String(fechaString);
+            } catch (error) {
+                console.warn("Error al formatear fecha:", error);
+                return String(fechaString);
+            }
+        }
+
+        /**
+         * Función para mostrar mensajes en la interfaz
+         */
+        function mostrarMensaje(tipo, mensaje) {
+            const contenedor = document.getElementById('messageOutput');
+            if (!contenedor) {
+                console.log(`Mensaje (${tipo}): ${mensaje}`);
+                return;
+            }
+            
+            let clase = '';
+            
+            switch(tipo) {
+                case 'success':
+                    clase = 'success-message';
+                    break;
+                case 'error':
+                    clase = 'error-message';
+                    break;
+                case 'info':
+                    clase = 'info-message';
+                    break;
+                default:
+                    clase = 'info-message';
+            }
+            
+            contenedor.innerHTML = `<div class="${clase}">${mensaje}</div>`;
+            
+            // Desaparecer el mensaje después de 5 segundos
+            setTimeout(() => {
+                contenedor.innerHTML = '';
+            }, 5000);
+        }
+
+        /**
+         * Función para agregar número de página en todas las páginas
+         */
+        function agregarNumeroPagina(doc) {
+            const totalPaginas = doc.internal.getNumberOfPages();
+            
+            for(let i = 1; i <= totalPaginas; i++) {
+                doc.setPage(i);
+                doc.setFontSize(8);
+                doc.setFont("helvetica", "normal");
+                
+                // Posición en la parte inferior centrada
+                const text = `Página ${i} de ${totalPaginas}`;
+                const pageSize = doc.internal.pageSize;
+                const pageWidth = pageSize.getWidth();
+                
+                doc.text(text, pageWidth / 2, pageSize.getHeight() - 10, { align: 'center' });
+            }
+            
+            return doc;
+        }
+
+        /**
+         * Generador genérico para cualquier tipo de comprobante no específico
+         */
+        function generarComprobanteGenerico(doc, data) {
+            try {
+                // Extraer datos del JSON
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const itemsComprobante = data.ITEMS_DEL_COMPROBANTE || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                
+                // 1. Configuración de página y márgenes
+                const margenIzq = 15;
+                const margenDer = 195;
+                let posY = 15;
+                
+                // 2. Datos de la empresa y encabezado
+                const datosEmpresa = {
+                    nombre: empresaPropia.EMP_RAZON_SOCIAL || empresaPropia.EMP_DENOMINACION_COMERCIAL || "Empresa sin nombre",
+                    direccion: empresaPropia.EMP_DOMICILIO || "",
+                    localidad: empresaPropia.LOC_DESCRIPCION || "",
+                    provincia: empresaPropia.PRV_DESCRIPCION || "",
+                    cuit: empresaPropia.EMP_DOCUMENTO_NUMERO || "",
+                    tipoComprobante: cabeceraComprobante.TCO_LETRA || "X",
+                    numeroComprobante: `${cabeceraComprobante.TCO_CODIGO || ""} ${cabeceraComprobante.PVT_NUMERO || ""} ${cabeceraComprobante.CBT_NUMERO_LEGAL || cabeceraComprobante.CBT_NUMERO || ""}`,
+                    fechaEmision: formatearFecha(cabeceraComprobante.CBT_FECHA_EMISION),
+                    codigoComprobante: cabeceraComprobante.TCO_CODIGO || "",
+                    descripcionComprobante: cabeceraComprobante.TCO_DESCRIPCION || "COMPROBANTE",
+                };
+                
+                // 3. Generación de secciones del documento
+                posY = generarEncabezado(doc, datosEmpresa, margenIzq, posY, margenDer);
+                posY += 15;
+                
+                // 4. Generar tabla genérica de items
+                const items = itemsComprobante.map(item => ({
+                    orden: item.CIT_ORDEN || "",
+                    concepto: item.CIT_DESCRIPCION || "",
+                    cantidad: parseFloat(item.CIT_CANTIDAD) || 1,
+                    precioUnitario: parseFloat(item.CIT_PRECIO_UNITARIO) || 0,
+                    subtotal: parseFloat(item.CIT_IMPORTE) || 0
+                }));
+                
+                posY = generarTablaGenericaItems(doc, items, margenIzq, posY);
+                
+                // 5. Totales
+                posY += 10;
+                let totalGeneral = 0;
+                items.forEach(item => totalGeneral += item.subtotal);
+                
+                const totales = {
+                    total: totalGeneral
+                };
+                
+                posY = generarTotales(doc, totales, margenIzq, posY, margenDer);
+                
+                // 6. Leyenda genérica
+                posY += 15;
+                
+                doc.setFontSize(9);
+                doc.setFont("helvetica", "italic");
+                doc.text("Este documento es una representación impresa de un Comprobante Digital.", 
+                        margenIzq, posY, { maxWidth: doc.internal.pageSize.getWidth() - (margenIzq * 2), align: 'left' });
+                
+                // 7. Agregar número de página
+                agregarNumeroPagina(doc);
+                
+                // 8. Guardar PDF
+                const nombreArchivo = `Comprobante_${cabeceraComprobante.TCO_CODIGO || 'GENERIC'}_${cabeceraComprobante.CBT_NUMERO || 'SN'}.pdf`;
+                doc.save(nombreArchivo);
+                
+                return true;
+            } catch (error) {
+                console.error("Error al generar comprobante genérico:", error);
+                return false;
+            }
+        }
+    </script>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header {
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .message-container {
+            margin: 15px 0;
+        }
+        
+        .success-message {
+            background-color: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #155724;
+        }
+        
+        .error-message {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #721c24;
+        }
+        
+        .info-message {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #0c5460;
+        }
+        
+        .footer {
+            margin-top: 30px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+            text-align: center;
+            font-size: 0.8em;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="mainContainer">
+        <div class="header" id="mainHeader">
+            <h1>Generador de Reportes y Comprobantes</h1>
+            <p>Servicio para generar reportes PDF a partir de datos JSON</p>
+        </div>
+        
+        <div class="message-container" id="messageOutput">
+            <div class="info-message">Sistema listo para recibir datos desde aplicación externa.</div>
+        </div>
+        
+        <div class="footer">
+            <p>Generador de Reportes v1.2 | Desarrollado para Cooperativa</p>
+        </div>
+    </div>
+    
+    <!-- Contenedor oculto para generación de códigos -->
+    <div id="codesContainer" style="display:none;"></div>
+</body>
+</html>

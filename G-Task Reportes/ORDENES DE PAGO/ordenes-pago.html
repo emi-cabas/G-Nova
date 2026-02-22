@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generación de Órdenes de Pago</title>
+    <!-- CDN para jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.13/jspdf.plugin.autotable.min.js"></script>
+    <!-- Librería para generación de códigos de barras -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.jspdf) {
+                console.log("jsPDF se ha cargado correctamente.");
+            } else {
+                console.error("Error al cargar jsPDF.");
+            }
+        });
+
+        // Verificar que jsPDF se ha cargado correctamente
+        function isJsPdfLoaded() {
+            return !!window.jspdf;
+        }
+
+        // Función principal para generar el PDF de la orden de pago
+        function generateOrdenPago(data) {
+            if (!isJsPdfLoaded()) {
+                console.error("jsPDF no está cargado correctamente.");
+                return false;
+            }
+
+            const { jsPDF } = window.jspdf;
+            // Crear documento A4
+            const doc = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: 'a4'
+            });
+
+            try {
+                // Configuración de márgenes y posiciones
+                const margenIzq = 15;
+                const margenDer = 195;
+                let posY = 15;
+
+                // Extraer datos del JSON
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const comprobantesAbonados = data.COMPROBANTES_CANCELADOS || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                const datosAdicionales = data.ADICIONALES_DEL_COMPROBANTE?.[0] || {};
+                const formasPago = data.FORMAS_PAGO || [];
+
+                // Generar el nombre de archivo
+                const tipoComprobante = cabeceraComprobante.TCO_CODIGO || "";
+                const numeroComprobante = cabeceraComprobante.CBT_NUMERO || "";
+                const nombreArchivo = `OrdenPago_${tipoComprobante}_${numeroComprobante}.pdf`;
+
+                // 1. Datos de la empresa - CORREGIDO para dividir nombre largo
+                const datosEmpresa = {
+                    nombre: (empresaPropia.EMP_RAZON_SOCIAL || empresaPropia.EMP_DENOMINACION_COMERCIAL || "Empresa sin nombre"),
+                    direccion: empresaPropia.EMP_DOMICILIO || "",
+                    localidad: empresaPropia.LOC_DESCRIPCION || "",
+                    provincia: empresaPropia.PRV_DESCRIPCION || "",
+                    cuit: empresaPropia.EMP_DOCUMENTO_NUMERO || "",
+                    tipoComprobante: cabeceraComprobante.TCO_LETRA || "",
+                    // CORREGIDO: Nuevo formato del número de comprobante
+                    numeroComprobante: `${cabeceraComprobante.TCO_CODIGO || ""} ${formatearNumeroComprobante(cabeceraComprobante.PVT_NUMERO, cabeceraComprobante.CBT_NUMERO_LEGAL)}`,
+                    fechaEmision: formatearFecha(cabeceraComprobante.CBT_FECHA_EMISION),
+                    descripcionComprobante: cabeceraComprobante.TCO_DESCRIPCION || "ORDEN DE PAGO" // CAMBIO: usar TCO_DESCRIPCION
+                };
+
+                // 2. Datos del cliente/beneficiario - CORREGIDO: agregar EMP_NUMERO para OPP
+                let nombreCliente = cabeceraComprobante.CBT_RAZON_SOCIAL || "";
+                if (tipoComprobante === "OPP" && cabeceraComprobante.EMP_NUMERO) {
+                    nombreCliente = `${cabeceraComprobante.EMP_NUMERO} - ${nombreCliente}`;
+                }
+
+                const datosCliente = {
+                    nombre: nombreCliente,
+                    documento: cabeceraComprobante.CBT_CUIT || "",
+                    domicilio: cabeceraComprobante.CBT_DOMICILIO || "",
+                    localidad: cabeceraComprobante.LOC_DESCRIPCION || "",
+                    tipoIva: cabeceraComprobante.TIV_DESCRIPCION || ""
+                };
+
+                // 3. Datos de los comprobantes abonados - CORREGIDOS para usar COMPROBANTES_CANCELADOS
+                const comprobantesAbonadosData = comprobantesAbonados.map(comp => ({
+                    numero: comp.CBT_NUMERO || "",
+                    importe: parseFloat(comp.IMPORTE_APLICADO || comp.CBT_IMPORTE_BRUTO) || 0,
+                    descripcion: comp.CBT_NUMERO || "",
+                    suministro: comp.SUM_NUMERO || ""
+                }));
+
+                // 4. Calcular totales
+                const totalComprobantes = comprobantesAbonadosData.reduce((sum, comp) => sum + comp.importe, 0);
+                const totalFormasPago = formasPago.reduce((sum, forma) => sum + (parseFloat(forma.CFP_IMPORTE) || 0), 0);
+                const totalGeneral = Math.abs(parseFloat(cabeceraComprobante.CBT_IMPORTE_BRUTO || 0));
+
+                const totales = {
+                    total: totalGeneral
+                };
+
+                // 5. Datos de autorización - AGREGADO: definir antes de usar
+                const autorizacion = {
+                    codigoAutorizacion: cabeceraComprobante.CBT_NUMERO_AUTORIZACION || "",
+                    fechaVencimiento: formatearFecha(cabeceraComprobante.CBT_FECHA_VENC_AUTORIZACION),
+                    tipoAutorizacion: cabeceraComprobante.TAI_DESCRIPCION || "",
+                    codigoBarras: datosAdicionales.CODIGO_BARRAS || ""
+                };
+
+                // 1. SECCIÓN: ENCABEZADO - CORREGIDO
+                posY = generarEncabezado(doc, datosEmpresa, margenIzq, posY, margenDer);
+                posY += 5;
+
+                // 2. SECCIÓN: DATOS DEL CLIENTE - CORREGIDO para dos columnas
+                posY = generarDatosCliente(doc, datosCliente, margenIzq, posY, margenDer);
+                posY += 10;
+
+                // 3. SECCIÓN: TABLA DE COMPROBANTES ABONADOS - CORREGIDA con totales
+                posY = generarTablaComprobantes(doc, comprobantesAbonadosData, totalComprobantes, margenIzq, posY, tipoComprobante);
+                posY += 10;
+
+                // 4. SECCIÓN: TABLA DE FORMAS DE PAGO - CORREGIDA con totales
+                if (formasPago && formasPago.length > 0) {
+                    posY = generarTablaFormasPago(doc, formasPago, totalFormasPago, margenIzq, posY);
+                    posY += 10;
+                }
+
+                // 5. SECCIÓN: PIE CON CÓDIGO DE BARRAS
+                posY = generarCodigoBarras(doc, autorizacion.codigoBarras || cabeceraComprobante.CBT_NUMERO || '', margenIzq, posY);
+
+                // Guardar PDF
+                doc.save(nombreArchivo);
+                console.log(`Orden de pago generada exitosamente como: ${nombreArchivo}`);
+
+                return true;
+            } catch (error) {
+                console.error("Error al generar la orden de pago:", error);
+                return false;
+            }
+        }
+
+        // Función para generar el encabezado - CORREGIDA para nombres largos
+        function generarEncabezado(doc, empresa, margenIzq, posY, margenDer) {
+            const anchoTotal = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            const alturaEncabezado = 35;
+            
+            // Fondo gris para todo el encabezado
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, anchoTotal, alturaEncabezado, 'F');
+            
+            // Variable para el posicionamiento del texto de la empresa
+            let nombreEmpresaX = margenIzq + 10;
+            let nombreEmpresaY = posY + 10;
+            
+            // Información de la empresa - LADO IZQUIERDO con manejo de nombres largos
+            doc.setFontSize(12);
+            doc.setFont("helvetica", "bold");
+            
+            const nombreEmpresa = empresa.nombre || "";
+            const maxLongitud = 28; // Límite de caracteres por línea
+            
+            // Dividir nombre largo en múltiples líneas
+            if (nombreEmpresa.length > maxLongitud) {
+                doc.setFontSize(11);
+                
+                const palabras = nombreEmpresa.split(' ');
+                let lineas = [];
+                let lineaActual = '';
+                
+                for (const palabra of palabras) {
+                    if ((lineaActual.length + palabra.length + 1) <= maxLongitud) {
+                        lineaActual += (lineaActual ? ' ' : '') + palabra;
+                    } else {
+                        lineas.push(lineaActual);
+                        lineaActual = palabra;
+                    }
+                }
+                
+                if (lineaActual) {
+                    lineas.push(lineaActual);
+                }
+                
+                // Si no se pudieron formar líneas, dividir en fragmentos
+                if (lineas.length === 0) {
+                    lineas = [];
+                    for (let i = 0; i < nombreEmpresa.length; i += maxLongitud) {
+                        lineas.push(nombreEmpresa.substring(i, i + maxLongitud));
+                    }
+                }
+                
+                // Mostrar cada línea
+                lineas.forEach((linea, idx) => {
+                    doc.text(linea, nombreEmpresaX, nombreEmpresaY + (idx * 5));
+                });
+            } else {
+                doc.text(nombreEmpresa, nombreEmpresaX, nombreEmpresaY);
+            }
+            
+            // Información adicional de la empresa
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "normal");
+            const yBase = empresa.nombre && empresa.nombre.length > maxLongitud ? nombreEmpresaY + 12 : nombreEmpresaY + 10;
+            doc.text(empresa.direccion || "Dirección: Sin datos", margenIzq + 10, yBase);
+            const localidadCompleta = [empresa.localidad, empresa.provincia].filter(Boolean).join(", ");
+            doc.text(localidadCompleta || "Localidad: Sin datos", margenIzq + 10, yBase + 5);
+            doc.text(`CUIT: ${empresa.cuit || "Sin datos"}`, margenIzq + 10, yBase + 10);
+            
+            // CENTRO - Letra del comprobante
+            const centroHoja = doc.internal.pageSize.getWidth() / 2;
+            doc.setFillColor(240, 240, 240);
+            const anchoCentral = 20;
+            doc.rect(centroHoja - (anchoCentral / 2), posY + 5, anchoCentral, alturaEncabezado - 10, 'F');
+            
+            doc.setFontSize(24);
+            doc.setFont("helvetica", "bold");
+            doc.text(empresa.tipoComprobante || "X", centroHoja, posY + 25, { align: 'center' });
+            
+            // LADO DERECHO
+            doc.setFontSize(9);
+            doc.setFont("helvetica", "bold");
+            doc.text(empresa.descripcionComprobante, margenDer - 5, posY + 10, { align: 'right' });
+            // CORREGIDO: Nuevo formato con TCO_CODIGO
+            doc.text(`Comprobante: ${empresa.numeroComprobante || "0000-00000000"}`, margenDer - 5, posY + 18, { align: 'right' });
+            doc.text(`Fecha de emisión: ${empresa.fechaEmision || "Sin fecha"}`, margenDer - 5, posY + 25, { align: 'right' });
+            
+            return posY + alturaEncabezado;
+        }
+
+        // Función para generar datos del cliente - CORREGIDA para dos columnas y textos largos
+        function generarDatosCliente(doc, cliente, margenIzq, posY, margenDer) {
+            const anchoSeccion = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            
+            // Título de la sección - CORREGIDO: cambio de "BENEFICIARIO" a "CLIENTE"
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, anchoSeccion, 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("DATOS DEL CLIENTE", margenIzq + 1, posY + 4.5);
+            posY += 10;
+            
+            // Preparar todos los campos disponibles
+            const todosLosCampos = [
+                { etiqueta: "Razón Social", valor: cliente.nombre || "Sin datos" },
+                { etiqueta: "CUIT/DNI", valor: cliente.documento || "Sin datos" },
+                { etiqueta: "Domicilio", valor: cliente.domicilio || "Sin datos" },
+                { etiqueta: "Localidad", valor: cliente.localidad || "Sin datos" },
+                { etiqueta: "Condición IVA", valor: cliente.tipoIva || "Sin datos" }
+            ].filter(campo => campo.valor && campo.valor !== "Sin datos");
+            
+            // Dividir en dos columnas equilibradas
+            const mitadCampos = Math.ceil(todosLosCampos.length / 2);
+            const columnaIzquierda = todosLosCampos.slice(0, mitadCampos);
+            const columnaDerecha = todosLosCampos.slice(mitadCampos);
+            
+            const mitadAncho = anchoSeccion / 2;
+            const anchoDisponibleTexto = mitadAncho - 30; // Espacio disponible para el texto después de la etiqueta
+            const maxCaracteresPorLinea = 35; // Máximo caracteres por línea
+            
+            // Función auxiliar para dividir texto largo
+            function dividirTextoLargo(texto, maxCaracteres) {
+                if (!texto || texto.length <= maxCaracteres) {
+                    return [texto || ""];
+                }
+                
+                const palabras = texto.split(' ');
+                const lineas = [];
+                let lineaActual = '';
+                
+                for (const palabra of palabras) {
+                    if ((lineaActual.length + palabra.length + 1) <= maxCaracteres) {
+                        lineaActual += (lineaActual ? ' ' : '') + palabra;
+                    } else {
+                        if (lineaActual) {
+                            lineas.push(lineaActual);
+                            lineaActual = palabra;
+                        } else {
+                            // Palabra muy larga, dividir por caracteres
+                            lineas.push(palabra.substring(0, maxCaracteres));
+                            lineaActual = palabra.substring(maxCaracteres);
+                        }
+                    }
+                }
+                
+                if (lineaActual) {
+                    lineas.push(lineaActual);
+                }
+                
+                return lineas.length > 0 ? lineas : [""];
+            }
+            
+            // Renderizar columna izquierda - CORREGIDO: manejo de textos largos
+            let yPosIzq = posY;
+            doc.setFontSize(9);
+            columnaIzquierda.forEach((campo) => {
+                doc.setFont("helvetica", "bold");
+                doc.text(`${campo.etiqueta}:`, margenIzq + 1, yPosIzq);
+                doc.setFont("helvetica", "normal");
+                
+                // Dividir texto largo en múltiples líneas si es necesario
+                const lineasTexto = dividirTextoLargo(campo.valor, maxCaracteresPorLinea);
+                lineasTexto.forEach((linea, indiceLinea) => {
+                    doc.text(linea, margenIzq + 25, yPosIzq + (indiceLinea * 4));
+                });
+                
+                // Avanzar posición según número de líneas usadas
+                yPosIzq += Math.max(5, lineasTexto.length * 4);
+            });
+            
+            // Renderizar columna derecha - CORREGIDO: manejo de textos largos
+            let yPosDer = posY;
+            columnaDerecha.forEach((campo) => {
+                doc.setFont("helvetica", "bold");
+                doc.text(`${campo.etiqueta}:`, margenIzq + mitadAncho + 1, yPosDer);
+                doc.setFont("helvetica", "normal");
+                
+                // Dividir texto largo en múltiples líneas si es necesario
+                const lineasTexto = dividirTextoLargo(campo.valor, maxCaracteresPorLinea);
+                lineasTexto.forEach((linea, indiceLinea) => {
+                    doc.text(linea, margenIzq + mitadAncho + 25, yPosDer + (indiceLinea * 4));
+                });
+                
+                // Avanzar posición según número de líneas usadas
+                yPosDer += Math.max(5, lineasTexto.length * 4);
+            });
+            
+            return Math.max(yPosIzq, yPosDer);
+        }
+
+        // Función para generar tabla de comprobantes abonados - CORREGIDA según tipo
+        function generarTablaComprobantes(doc, comprobantes, total, margenIzq, posY, tipoComprobante = "") {
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("COMPROBANTES ABONADOS", margenIzq + 1, posY + 4.5);
+            posY += 8;
+            
+            // CORREGIDO: Declarar anchoDisponible ANTES de usarlo
+            const anchoDisponible = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            
+            // Determinar columnas según tipo de comprobante
+            const incluirSuministro = tipoComprobante === "OPS" || tipoComprobante === "OPC";
+            
+            let datosTabla, columnasTabla, columnStyles;
+            
+            if (incluirSuministro) {
+                // PARA OPS y OPC: Suministro, Importe, Descripción
+                datosTabla = comprobantes.map(comp => [
+                    comp.suministro || "-",
+                    formatearMoneda(comp.importe),
+                    comp.descripcion || comp.numero
+                ]);
+                
+                // Agregar fila de total
+                datosTabla.push([
+                    '', formatearMoneda(total), 'TOTAL'
+                ]);
+                
+                columnasTabla = [
+                    { header: 'Suministro', dataKey: 'suministro' },
+                    { header: 'Importe', dataKey: 'importe' },
+                    { header: 'Descripción', dataKey: 'descripcion' }
+                ];
+                
+                columnStyles = {
+                    0: { cellWidth: anchoDisponible * 0.25, halign: 'center' },  // 25% para Suministro
+                    1: { cellWidth: anchoDisponible * 0.25, halign: 'right' },   // 25% para Importe
+                    2: { cellWidth: anchoDisponible * 0.50, halign: 'center' }   // 50% para Descripción
+                };
+            } else {
+                // PARA OPP y otros: Importe, Descripción (sin Comprobante y sin Suministro)
+                datosTabla = comprobantes.map(comp => [
+                    formatearMoneda(comp.importe),
+                    comp.descripcion || comp.numero
+                ]);
+                
+                // Agregar fila de total
+                datosTabla.push([
+                    formatearMoneda(total), 'TOTAL'
+                ]);
+                
+                columnasTabla = [
+                    { header: 'Importe', dataKey: 'importe' },
+                    { header: 'Descripción', dataKey: 'descripcion' }
+                ];
+                
+                columnStyles = {
+                    0: { cellWidth: anchoDisponible * 0.30, halign: 'right' },   // 30% para Importe
+                    1: { cellWidth: anchoDisponible * 0.70, halign: 'center' }   // 70% para Descripción
+                };
+            }
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                tableWidth: anchoDisponible,
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 8 },
+                columnStyles: columnStyles,
+                // Resaltar la fila de total
+                didParseCell: function(data) {
+                    if (data.row.index === datosTabla.length - 1) { // Última fila (total)
+                        data.cell.styles.fontStyle = 'bold';
+                        data.cell.styles.fillColor = [240, 240, 240];
+                    }
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+
+        // Función para generar tabla de formas de pago - CORREGIDA con totales y alineación
+        function generarTablaFormasPago(doc, formasPago, total, margenIzq, posY) {
+            // Título de la sección
+            doc.setFillColor(230, 230, 230);
+            doc.rect(margenIzq, posY, doc.internal.pageSize.getWidth() - (margenIzq * 2), 6, 'F');
+            
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            doc.text("FORMAS DE PAGO", margenIzq + 1, posY + 4.5);
+            posY += 8;
+            
+            // CORREGIDO: Declarar anchoDisponible ANTES de usarlo
+            const anchoDisponible = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            
+            // Preparar datos para la tabla - CORREGIDOS los campos
+            const datosTabla = formasPago.map(forma => [
+                forma.CFP_DESCRIPCION || "",
+                forma.CFP_INFO || "",
+                forma.CFP_NUMERO || "",
+                formatearFecha(forma.CFP_FECHA_PAGO) || "",
+                formatearMoneda(forma.CFP_IMPORTE || 0)
+            ]);
+            
+            // Agregar fila de total
+            datosTabla.push([
+                '', '', '', 'TOTAL', formatearMoneda(total)
+            ]);
+            
+            // Definir las columnas para la tabla
+            const columnasTabla = [
+                { header: 'Forma de Pago', dataKey: 'forma' },
+                { header: 'Banco/Info', dataKey: 'banco' },
+                { header: 'N° Operación', dataKey: 'numero' },
+                { header: 'Fecha Pago', dataKey: 'fecha' },
+                { header: 'Importe', dataKey: 'importe' }
+            ];
+            
+            // Dibujar la tabla
+            doc.autoTable({
+                startY: posY,
+                head: [columnasTabla.map(col => col.header)],
+                body: datosTabla,
+                margin: { left: margenIzq, right: margenIzq },
+                tableWidth: anchoDisponible,
+                headStyles: {
+                    fillColor: [230, 230, 230],
+                    textColor: 0,
+                    fontStyle: 'bold',
+                    halign: 'center'
+                },
+                styles: { fontSize: 8 },
+                columnStyles: {
+                    0: { cellWidth: anchoDisponible * 0.25, halign: 'center' }, // 25% para Forma de Pago
+                    1: { cellWidth: anchoDisponible * 0.25, halign: 'center' }, // 25% para Banco/Info
+                    2: { cellWidth: anchoDisponible * 0.20, halign: 'center' }, // 20% para N° Operación
+                    3: { cellWidth: anchoDisponible * 0.15, halign: 'center' }, // 15% para Fecha
+                    4: { cellWidth: anchoDisponible * 0.15, halign: 'right' }   // 15% para Importe
+                },
+                // Resaltar la fila de total
+                didParseCell: function(data) {
+                    if (data.row.index === datosTabla.length - 1) { // Última fila (total)
+                        data.cell.styles.fontStyle = 'bold';
+                        data.cell.styles.fillColor = [240, 240, 240];
+                    }
+                }
+            });
+            
+            return doc.lastAutoTable.finalY;
+        }
+
+        // Función para generar código de barras - CORREGIDA con Usuario y Caja
+        function generarCodigoBarras(doc, codigo, margenIzq, posY) {
+            const anchoTotal = doc.internal.pageSize.getWidth() - (margenIzq * 2);
+            const alturaSeccion = 35; // Aumentado de 25 a 35 para más contenido
+            
+            // Posicionar al final de la página
+            const alturaPagina = doc.internal.pageSize.getHeight();
+            const posYPie = alturaPagina - alturaSeccion - 15;
+            
+            doc.setFillColor(240, 240, 240);
+            doc.rect(margenIzq, posYPie, anchoTotal, alturaSeccion, 'F');
+            
+            // Generar código de barras si está disponible
+            if (codigo) {
+                try {
+                    const canvas = document.createElement('canvas');
+                    JsBarcode(canvas, codigo, {
+                        format: "CODE128",
+                        width: 1.5,
+                        height: 40,
+                        displayValue: true,
+                        fontSize: 10,
+                        margin: 5
+                    });
+                    
+                    const barcodeDataURL = canvas.toDataURL('image/png');
+                    doc.addImage(barcodeDataURL, 'PNG', margenIzq + 10, posYPie + 5, 100, 15);
+                } catch (error) {
+                    console.error("Error al generar código de barras:", error);
+                }
+            }
+            
+            // NUEVA SECCIÓN: Usuario y Caja (lado derecho del código de barras)
+            const posXDatos = margenIzq + 120;
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "bold");
+            doc.text("Usuario:", posXDatos, posYPie + 8);
+            doc.text("Caja:", posXDatos, posYPie + 14);
+            
+            // Espacios para completar manualmente
+            doc.setFont("helvetica", "normal");
+            doc.text("_____________________", posXDatos + 20, posYPie + 8);
+            doc.text("_____________________", posXDatos + 20, posYPie + 14);
+            
+            // NUEVA LEYENDA: "DOCUMENTO NO VÁLIDO COMO FACTURA" - centrada
+            doc.setFontSize(10);
+            doc.setFont("helvetica", "bold");
+            const leyendaTexto = "DOCUMENTO NO VÁLIDO COMO FACTURA";
+            const anchoTexto = doc.getTextWidth(leyendaTexto);
+            const xCentrado = margenIzq + (anchoTotal - anchoTexto) / 2;
+            doc.text(leyendaTexto, xCentrado, posYPie + 25);
+            
+            // Leyenda final original - movida más abajo
+            doc.setFontSize(8);
+            doc.setFont("helvetica", "italic");
+            doc.text("Este documento es una representación impresa de una Orden de Pago Digital.", 
+                    margenIzq, posYPie + alturaSeccion + 2, { maxWidth: anchoTotal, align: 'justify' });
+            
+            return posYPie + alturaSeccion + 10;
+        }
+
+        // Funciones de utilidad
+        function formatearMoneda(valor) {
+            if (valor === undefined || valor === null) return "$ 0,00";
+            return new Intl.NumberFormat('es-AR', { 
+                style: 'currency', 
+                currency: 'ARS',
+                minimumFractionDigits: 2 
+            }).format(valor);
+        }
+
+        function formatearFecha(fechaString) {
+            if (!fechaString) return "";
+            
+            try {
+                // Manejar formato DD/MM/YYYY
+                if (fechaString.includes('/')) {
+                    const partes = fechaString.split('/');
+                    if (partes.length === 3) {
+                        const dia = parseInt(partes[0]);
+                        const mes = parseInt(partes[1]) - 1;
+                        let anio = parseInt(partes[2]);
+                        if (anio < 100) anio = anio + 2000;
+                        const fecha = new Date(anio, mes, dia);
+                        
+                        if (!isNaN(fecha.getTime())) {
+                            return fecha.toLocaleDateString('es-AR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric'
+                            });
+                        }
+                    }
+                }
+                
+                const fecha = new Date(fechaString);
+                if (!isNaN(fecha.getTime())) {
+                    return fecha.toLocaleDateString('es-AR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric'
+                    });
+                }
+                
+                return String(fechaString);
+            } catch (error) {
+                console.warn("Error al formatear fecha:", error);
+                return String(fechaString);
+            }
+        }
+
+        function formatearNumeroComprobante(puntoVenta, numero) {
+            if (!puntoVenta || !numero) return "";
+            const pv = puntoVenta.toString().padStart(5, '0');
+            const num = numero.toString().padStart(8, '0');
+            return `${pv}-${num}`;
+        }
+
+        // Función para recibir datos desde aplicaciones externas
+        function receiveData(jsonData) {
+            try {
+                let data;
+                if (typeof jsonData === 'string') {
+                    data = JSON.parse(jsonData);
+                } else {
+                    data = jsonData;
+                }
+                const result = generateOrdenPago(data);
+                if (result) {
+                    mostrarMensaje('success', 'Orden de pago generada exitosamente.');
+                    return true;
+                } else {
+                    mostrarMensaje('error', 'Error al generar la orden de pago.');
+                    return false;
+                }
+            } catch (error) {
+                console.error("Error al procesar los datos recibidos:", error);
+                mostrarMensaje('error', 'Error al procesar los datos: ' + error.message);
+                return false;
+            }
+        }
+
+        // Función para mostrar mensajes
+        function mostrarMensaje(tipo, mensaje) {
+            const contenedor = document.getElementById('messageOutput');
+            if (!contenedor) {
+                console.log(`Mensaje (${tipo}): ${mensaje}`);
+                return;
+            }
+            let clase = '';
+            switch(tipo) {
+                case 'success': clase = 'success-message'; break;
+                case 'error': clase = 'error-message'; break;
+                case 'info': clase = 'info-message'; break;
+                default: clase = 'info-message';
+            }
+            contenedor.innerHTML = `<div class="${clase}">${mensaje}</div>`;
+            setTimeout(() => { contenedor.innerHTML = ''; }, 5000);
+        }
+
+        // Función para integración con C#
+        function generatePDF(jsonData) {
+            try {
+                let data;
+                if (typeof jsonData === 'string') {
+                    data = JSON.parse(jsonData);
+                } else {
+                    data = jsonData;
+                }
+                return receiveData(data);
+            } catch (e) {
+                mostrarMensaje('error', 'Error al procesar los datos: ' + e.message);
+                return false;
+            }
+        }
+    </script>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header {
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .message-container {
+            margin: 15px 0;
+        }
+        
+        .success-message {
+            background-color: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #155724;
+        }
+        
+        .error-message {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #721c24;
+        }
+        
+        .info-message {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #0c5460;
+        }
+        
+        .footer {
+            margin-top: 30px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+            text-align: center;
+            font-size: 0.8em;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="mainContainer">
+        <div class="header" id="mainHeader">
+            <h1>Generación de Órdenes de Pago</h1>
+            <p>Sistema listo para recibir datos desde aplicación externa y generar órdenes de pago en PDF.</p>
+        </div>
+        
+        <div class="message-container" id="messageOutput">
+            <div class="info-message">Sistema listo para recibir datos desde aplicación externa.</div>
+        </div>
+        
+        <div class="footer">
+            <p>Generador de Órdenes de Pago | Versión de Producción</p>
+        </div>
+    </div>
+    
+    <!-- Contenedor oculto para generación de códigos -->
+    <div id="codesContainer" style="display:none;"></div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+SELECT DISTINCT
+       SUM.SUM_NUMERO                                         NRO_SUMINISTRO,
+       EMP_RAZON_SOCIAL                                       CLIENTE,
+       SUM.EMP_NUMERO                                         EMP_NUMERO,
+       SUM_FECHA_ALTA                                         FECHA_ALTA,
+       CAL.CAL_DESCRIPCION || ' NÂ° ' || DOM.DOM_NUMERO     DOMICILIO,
+       DOM.DOM_SECCION                                        SECCION_CAT,
+       SRV_DESCRIPCION_CORTA                                  SERVICIO,
+       MED_NUMEROSERIE                                        NRO_MEDIDOR,
+       SCA_DESCRIPCION_CORTA                                  CATEGORIA,
+       SRU_DESCRIPCION_CORTA                                  RUTA,
+       EST.EST_DESCRIPCION                                    ESTADO
+  FROM SUMINISTROS  SUM
+       INNER JOIN SERVICIOS SRV ON SUM.SRV_CODIGO = SRV.SRV_CODIGO
+       INNER JOIN ESTADOS EST
+           ON     SUM.EST_CODIGO = EST.EST_CODIGO
+              AND EST.TAB_NOMBRE = 'SUMINISTROS'
+       INNER JOIN SERVICIOS_CATEGORIAS SCA ON SUM.SCA_NUMERO = SCA.SCA_NUMERO
+       INNER JOIN SERVICIOS_RUTAS SRU ON SUM.SRU_NUMERO = SRU.SRU_NUMERO
+       INNER JOIN EMPRESAS EMP
+           ON SUM.EMP_NUMERO = EMP.EMP_NUMERO AND EST_CODIGO_CLI = 'H'
+       INNER JOIN DOMICILIOS_ENTIDADES DEN
+           ON     SUM.SUM_NUMERO = DEN.DEN_CODIGO_REGISTRO
+              AND DEN.DEN_DEFECTO = 'S'
+              AND DEN.TAB_CODIGO = 'SUM'
+       LEFT JOIN DOMICILIOS DOM ON DOM.DOM_CODIGO = DEN.DOM_CODIGO
+       LEFT JOIN CALLES_LOCALIDADES CAL
+           ON     DOM.CAL_NUMERO = CAL.CAL_NUMERO
+              AND CAL.LOC_NUMERO = DOM.LOC_NUMERO
+       LEFT JOIN SUMINISTROS_MEDIDORES MSU
+           ON MSU.SUM_NUMERO = SUM.SUM_NUMERO AND MSU.SME_FECHA_BAJA IS NULL
+       LEFT JOIN MEDIDORES MED ON MSU.MED_NUMERO = MED.MED_NUMERO
+ WHERE     1 = 1
+       AND (    SUM_FECHA_ALTA >
+                TO_DATE ('01/10/1985 00:00:00', 'DD/MM/YYYY HH24:MI:SS')
+            AND SUM_FECHA_ALTA <
+                TO_DATE ('30/11/2025 00:00:00', 'DD/MM/YYYY HH24:MI:SS'))
+       -- AND ROWNUM <= 500
+       AND SUM.SRV_CODIGO = 2

@@ -1,0 +1,12 @@
+cum_codigo,cum_descripcion,cum_permite_decimales
+1,"KILOS","S"
+2,"GRAMOS","S"
+3,"TONELA","S"
+4,"METROS","S"
+5,"CENTIM","S"
+6,"UNIDAD","S"
+7,"LITROS","S"
+8,"BARRIL","S"
+9,"CM CUA","S"
+10,"CM CUB","S"
+11,"EL PES","S"

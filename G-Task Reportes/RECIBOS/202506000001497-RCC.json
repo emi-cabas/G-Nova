@@ -1,0 +1,102 @@
+{
+    "CABECERA_DEL_COMPROBANTE": [
+        {
+            "CBT_NRO_LEGAL": "00016-00001394",
+            "CBT_FECHA_CARGA": "23-JUN-25",
+            "SUM_NUMERO": "24270",
+            "CBT_RAZON_SOCIAL": "YAÑEZ BERNARDINO DEL CARMEN",
+            "CBT_DOMICILIO": "MIGRADA Nro.: 0  Dpto:",
+            "CAJ_DESCRIPCION": "CAJA Nº 2",
+            "USUARIO": "URRA ROMERO, JONATHAN SEBASTIAN"
+        }
+    ],
+    "COMPROBANTES_CANCELADOS": [
+        {
+            "CBT_NUMERO": "FCCSA 00016-65879",
+            "CBT_IMPORTE_BRUTO": "707600",
+            "IMPORTE_APLICADO": "707600",
+            "SUM_NUMERO": "24270"
+        },
+        {
+            "CBT_NUMERO": "FCCSA 00016-65880",
+            "CBT_IMPORTE_BRUTO": "150600",
+            "IMPORTE_APLICADO": "150600",
+            "SUM_NUMERO": "24270"
+        },
+        {
+            "CBT_NUMERO": "FCCSA 00016-65881",
+            "CBT_IMPORTE_BRUTO": "190000",
+            "IMPORTE_APLICADO": "190000",
+            "SUM_NUMERO": "24271"
+        }
+    ],
+    "FORMAS_PAGO": [
+        {
+            "CFP_DESCRIPCION": "EFECTIVO",
+            "CFP_INFO": "",
+            "CFP_NUMERO": "",
+            "CFP_FECHA_PAGO": "",
+            "CFP_IMPORTE": "707600"
+        },
+        {
+            "CFP_DESCRIPCION": "TRANSFERENCIA",
+            "CFP_INFO": "",
+            "CFP_NUMERO": "",
+            "CFP_FECHA_PAGO": "",
+            "CFP_IMPORTE": "150600"
+        },
+        {
+            "CFP_DESCRIPCION": "TARJETA CREDITO",
+            "CFP_INFO": "",
+            "CFP_NUMERO": "",
+            "CFP_FECHA_PAGO": "",
+            "CFP_IMPORTE": "190000"
+        }
+    ],
+    "EMPRESA_PROPIA": [
+        {
+            "EMP_NUMERO": "1",
+            "EMP_RAZON_SOCIAL": "COOPERATIVA DE PROVISION DE ENERGIA ELECTRICA, VIV",
+            "EMP_DENOMINACION_COMERCIAL": "C.E.E.Z.",
+            "EMP_CUIT": "",
+            "TIV_CODIGO": "RI",
+            "EMP_FECHA_ALTA_PRO": "01-JAN-01",
+            "EMP_FECHA_BAJA_PRO": "",
+            "EMP_OBSERVACION": "",
+            "EMP_TITULAR_CHEQUES": "",
+            "EMP_PROPIA": "S",
+            "EMP_PROVEEDOR": "S",
+            "EMP_CLIENTE": "",
+            "EMP_FECHA_ALTA_CLI": "01-JAN-20",
+            "EMP_FECHA_BAJA_CLI": "",
+            "EMP_CATEGORIA_MONOTRIBUTO": "",
+            "TID_CODIGO": "CUT",
+            "EMP_DOCUMENTO_NUMERO": "30545814583",
+            "EMP_FECHA_ALTA": "16-SEP-55",
+            "USR_NUMERO_CARGA": "1",
+            "EMP_APELLIDOS": "",
+            "EMP_NOMBRES": "",
+            "EST_CODIGO_PRO": "H",
+            "EST_CODIGO_CLI": "",
+            "EMP_LIMITE_CREDITO": "",
+            "EST_CODIGO_CREDITO": "",
+            "EMP_NUMERO_TRANSPORTE": "",
+            "CTA_NUMERO": "0",
+            "EMP_FECHA_NACIMIENTO": "",
+            "PRS_NUMERO": "",
+            "EMP_DOMICILIO": "LUIS MONTI 434",
+            "LOC_NUMERO": "2126",
+            "EMP_TELEFONO": "",
+            "EMP_EMAIL": "",
+            "EMP_PROFESION": "",
+            "IDCLIENTE": "",
+            "EMP_INCUM_FISCAL_AFIP": "",
+            "EMP_NUMERO_CLIENTE": "",
+            "EMP_NUMERO_PROVEEDOR": "",
+            "TIV_DESCRIPCION": "RESPONSABLE INSCRIPTO",
+            "LOC_DESCRIPCION": "ZAPALA",
+            "EMP_DOMICILIO": "LUIS MONTI 434",
+            "PRV_DESCRIPCION": "NEUQUEN"
+        }
+    ]
+}

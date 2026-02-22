@@ -1,0 +1,644 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generación de Recibos</title>
+    <!-- CDN para jsPDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.13/jspdf.plugin.autotable.min.js"></script>
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            if (window.jspdf) {
+                console.log("jsPDF se ha cargado correctamente.");
+            } else {
+                console.error("Error al cargar jsPDF.");
+            }
+        });
+
+        // Verificar que jsPDF se ha cargado correctamente
+        function isJsPdfLoaded() {
+            return !!window.jspdf;
+        }
+
+        // Función principal para generar el PDF del recibo (formato térmico 78mm)
+        function generateRecibo(data) {
+            if (!isJsPdfLoaded()) {
+                console.error("jsPDF no está cargado correctamente.");
+                return false;
+            }
+
+            const { jsPDF } = window.jspdf;
+            // Crear documento térmico 78mm
+            const doc = new jsPDF({
+                orientation: 'portrait',
+                unit: 'mm',
+                format: [78, 300] // Ancho 78mm, alto inicial 300mm
+            });
+
+            try {
+                // Configuración para impresión térmica
+                const margen = 6; // AUMENTADO de 3 a 6
+                const anchoUtil = 78 - (margen * 2);
+                let posY = 85; // REDUCIDO de 90 a 85 para subir el recuadro RCC
+
+                // Extraer datos del JSON según estructura real
+                const cabeceraComprobante = data.CABECERA_DEL_COMPROBANTE?.[0] || {};
+                const comprobantesAbonados = data.COMPROBANTES_CANCELADOS || [];
+                const empresaPropia = data.EMPRESA_PROPIA?.[0] || {};
+                const formasPago = data.FORMAS_PAGO || [];
+
+                // Generar el nombre de archivo usando CBT_NRO_LEGAL
+                const numeroLegal = cabeceraComprobante.CBT_NRO_LEGAL || "SIN_NUMERO";
+                const nombreArchivo = `Recibo_RCC_${numeroLegal.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+
+                console.log("Iniciando generación del recibo...");
+
+                // 1. ENCABEZADO CON RECTÁNGULO DEGRADÉ PARA RCC - MEJORADO
+                // Rectángulo degradé de fondo para RCC con espaciado uniforme
+                const alturaRectanguloRCC = 12; // Altura total del rectángulo
+                const espaciadoVertical = 3; // Espacio uniforme arriba y abajo del texto
+                
+                // Crear efecto degradé con múltiples rectángulos
+                const numFranjas = 66; // Número de franjas para degradé suave
+                const anchoFranja = anchoUtil / numFranjas;
+                
+                for (let i = 0; i < numFranjas; i++) {
+                    // Calcular la intensidad del gris según la distancia del centro
+                    const distanciaDelCentro = Math.abs(i - (numFranjas / 2)) / (numFranjas / 2);
+                    // Gris más intenso en el centro (200) degradando a blanco (255) en los bordes
+                    const intensidadGris = 255 - (55 * (1 - distanciaDelCentro));
+                    
+                    doc.setFillColor(intensidadGris, intensidadGris, intensidadGris);
+                    doc.rect(margen + (i * anchoFranja), posY - espaciadoVertical, anchoFranja, alturaRectanguloRCC, 'F');
+                }
+                
+                // "RCC" destacado centrado en el rectángulo
+                doc.setFontSize(20);
+                doc.setFont("helvetica", "bold");
+                doc.setTextColor(0, 0, 0);
+                doc.text("R C C", margen + (anchoUtil / 2), posY + (alturaRectanguloRCC / 2), { align: 'center' });
+                posY += alturaRectanguloRCC - espaciadoVertical + 2;
+                
+                // Fecha debajo del rectángulo
+                doc.setFontSize(6);
+                doc.setFont("helvetica", "normal");
+                const fechaCarga = formatearFecha(cabeceraComprobante.CBT_FECHA_CARGA) || "";
+                doc.text(`Fecha: ${fechaCarga}`, margen + anchoUtil, posY, { align: 'right' });
+                
+                posY += 8;
+
+                console.log("Encabezado generado, posY:", posY);
+
+                // 2. DATOS DEL COMPROBANTE CON ESPACIADO REDUCIDO
+                doc.setTextColor(0, 0, 0);
+                doc.setFontSize(6);
+                
+                // N° Cbte - título e información más cerca
+                const numeroComprobanteCompleto = cabeceraComprobante.CBT_NRO_LEGAL || "Sin número";
+                doc.setFont("helvetica", "bold");
+                doc.text("N° Cbte: ", margen, posY);
+                doc.setFont("helvetica", "normal");
+                doc.text(numeroComprobanteCompleto, margen + 10, posY, { align: 'left' });
+                posY += 4;
+
+                // Cliente - título e información más cerca
+                const razonSocial = cabeceraComprobante.CBT_RAZON_SOCIAL || "Sin datos";
+                doc.setFont("helvetica", "bold");
+                doc.text("Cliente: ", margen, posY);
+                doc.setFont("helvetica", "normal");
+                const razonSocialCorta = razonSocial.length > 45 ? razonSocial.substring(0, 45) + "..." : razonSocial;
+                doc.text(razonSocialCorta, margen + 9, posY, { align: 'left' });
+                posY += 4;
+
+                // Domicilio - título e información más cerca
+                const domicilio = cabeceraComprobante.CBT_DOMICILIO || "Sin datos";
+                doc.setFont("helvetica", "bold");
+                doc.text("Domicilio: ", margen, posY);
+                doc.setFont("helvetica", "normal");
+                const domicilioCorto = domicilio.length > 40 ? domicilio.substring(0, 40) + "..." : domicilio;
+                doc.text(domicilioCorto, margen + 12, posY, { align: 'left' });
+                posY += 4;
+
+                // N° Suministro - título e información más cerca
+                const suministro = cabeceraComprobante.SUM_NUMERO || "Sin datos";
+                doc.setFont("helvetica", "bold");
+                doc.text("N° Suministro: ", margen, posY);
+                doc.setFont("helvetica", "normal");
+                doc.text(suministro, margen + 16, posY, { align: 'left' });
+                posY += 6;
+
+                console.log("Datos del comprobante generados, posY:", posY);
+
+                // 3. COMPROBANTES ABONADOS CON TABLA ESTILIZADA
+                posY += 2; // Bajar un poco más el título
+                doc.setFontSize(9); // AUMENTADO de 8 a 9
+                doc.setFont("helvetica", "bold");
+                doc.setTextColor(0, 0, 0);
+                doc.text("COMPROBANTES ABONADOS", margen + (anchoUtil / 2), posY, { align: 'center' });
+                posY += 6;
+
+                // Contorno de tabla
+                const alturaEncabezado = 5;
+                const inicioTabla = posY;
+                
+                // Encabezado con fondo gris más intenso y texto blanco
+                doc.setFillColor(130, 130, 130); // Gris más intenso
+                doc.rect(margen, posY, anchoUtil, alturaEncabezado, 'F');
+                
+                doc.setFontSize(7); // AUMENTADO de 6 a 7
+                doc.setFont("helvetica", "bold");
+                doc.setTextColor(255, 255, 255); // Texto blanco
+                doc.text("Comprobante", margen + 1, posY + 3);
+                doc.text("Importe", margen + anchoUtil - 1, posY + 3, { align: 'right' });
+                posY += alturaEncabezado;
+
+                doc.setFont("helvetica", "normal");
+                doc.setTextColor(0, 0, 0); // Texto negro para items
+                doc.setFontSize(5); // REDUCIDO a 5 para items
+                let totalAbonado = 0;
+                let filaNumero = 0;
+
+                comprobantesAbonados.forEach((comp) => {
+                    const numeroComp = comp.CBT_NUMERO || "";
+                    const importe = parseFloat(comp.IMPORTE_APLICADO || comp.CBT_IMPORTE_BRUTO || 0);
+                    totalAbonado += importe;
+
+                    // Alternar color de fondo con gris más intenso
+                    if (filaNumero % 2 === 1) {
+                        doc.setFillColor(230, 230, 230); // Gris más intenso
+                        doc.rect(margen, posY, anchoUtil, 4, 'F');
+                    }
+
+                    const numeroCompTruncado = numeroComp.length > 35 ? numeroComp.substring(0, 35) + "..." : numeroComp;
+                    
+                    doc.text(numeroCompTruncado, margen + 1, posY + 3);
+                    doc.setFont("helvetica", "bold");
+                    doc.text(formatearMoneda(importe), margen + anchoUtil - 1, posY + 3, { align: 'right' });
+                    doc.setFont("helvetica", "normal");
+                    posY += 4;
+                    filaNumero++;
+                });
+
+                // Fila de total con fondo gris más oscuro y texto blanco
+                doc.setFillColor(80, 80, 80); // Gris más intenso
+                doc.rect(margen, posY, anchoUtil, 5, 'F');
+                
+                doc.setFont("helvetica", "bold");
+                doc.setFontSize(7);
+                doc.setTextColor(255, 255, 255); // Texto blanco
+                doc.text("TOTAL ABONADO", margen + 1, posY + 3.5);
+                doc.text(formatearMoneda(totalAbonado), margen + anchoUtil - 1, posY + 3.5, { align: 'right' });
+                posY += 5;
+
+                // Contorno de la tabla completa
+                doc.setDrawColor(0, 0, 0);
+                doc.setLineWidth(0.1); // REDUCIDO de 0.3 a 0.1
+                doc.rect(margen, inicioTabla, anchoUtil, posY - inicioTabla);
+                
+                posY += 8;
+                doc.setTextColor(0, 0, 0); // Restaurar color de texto
+
+                console.log("Comprobantes abonados generados, posY:", posY);
+
+                // 4. FORMAS DE PAGO CON TABLA ESTILIZADA
+                if (formasPago && formasPago.length > 0) {
+                    doc.setFontSize(9); // AUMENTADO de 8 a 9
+                    doc.setFont("helvetica", "bold");
+                    doc.text("FORMAS DE PAGO", margen + (anchoUtil / 2), posY, { align: 'center' });
+                    posY += 6;
+
+                    // Contorno de tabla
+                    const inicioTablaFP = posY;
+                    
+                    // Encabezado con fondo gris más intenso y texto blanco
+                    doc.setFillColor(130, 130, 130); // Gris más intenso
+                    doc.rect(margen, posY, anchoUtil, alturaEncabezado, 'F');
+                    
+                    doc.setFontSize(7); // AUMENTADO de 6 a 7
+                    doc.setFont("helvetica", "bold");
+                    doc.setTextColor(255, 255, 255); // Texto blanco
+                    doc.text("Detalle de pago", margen + 1, posY + 3);
+                    doc.text("Importe", margen + anchoUtil - 1, posY + 3, { align: 'right' });
+                    posY += alturaEncabezado;
+
+                    doc.setFont("helvetica", "normal");
+                    doc.setTextColor(0, 0, 0); // Texto negro para items
+                    doc.setFontSize(5); // REDUCIDO a 5 para items
+                    let totalFormasPago = 0;
+                    let filaNumeroFP = 0;
+
+                    formasPago.forEach((forma) => {
+                        const descripcion = forma.CFP_DESCRIPCION || "";
+                        const info = forma.CFP_INFO || "";
+                        const numero = forma.CFP_NUMERO || "";
+                        const fechaPago = forma.CFP_FECHA_PAGO || "";
+                        const importe = parseFloat(forma.CFP_IMPORTE || 0);
+                        totalFormasPago += importe;
+
+                        // Alternar color de fondo con gris más intenso
+                        if (filaNumeroFP % 2 === 1) {
+                            doc.setFillColor(230, 230, 230); // Gris más intenso
+                            doc.rect(margen, posY, anchoUtil, 4, 'F');
+                        }
+
+                        let detalle = descripcion;
+                        if (info) detalle += ` - ${info}`;
+                        if (numero) detalle += ` N°: ${numero}`;
+                        if (fechaPago) detalle += ` (${formatearFecha(fechaPago)})`;
+
+                        const detalleTruncado = detalle.length > 35 ? detalle.substring(0, 35) + "..." : detalle;
+                        
+                        doc.text(detalleTruncado, margen + 1, posY + 3);
+                        doc.setFont("helvetica", "bold");
+                        doc.text(formatearMoneda(importe), margen + anchoUtil - 1, posY + 3, { align: 'right' });
+                        doc.setFont("helvetica", "normal");
+                        posY += 4;
+                        filaNumeroFP++;
+                    });
+
+                    // Fila de total con fondo gris más oscuro y texto blanco
+                    doc.setFillColor(80, 80, 80); // Gris más intenso
+                    doc.rect(margen, posY, anchoUtil, 5, 'F');
+                    
+                    doc.setFont("helvetica", "bold");
+                    doc.setFontSize(7);
+                    doc.setTextColor(255, 255, 255); // Texto blanco
+                    doc.text("TOTAL", margen + 1, posY + 3.5);
+                    doc.text(formatearMoneda(totalFormasPago), margen + anchoUtil - 1, posY + 3.5, { align: 'right' });
+                    posY += 5;
+
+                    // Contorno de la tabla completa
+                    doc.setDrawColor(0, 0, 0);
+                    doc.setLineWidth(0.1); // REDUCIDO de 0.3 a 0.1
+                    doc.rect(margen, inicioTablaFP, anchoUtil, posY - inicioTablaFP);
+                    
+                    posY += 8;
+                    doc.setTextColor(0, 0, 0); // Restaurar color de texto
+                }
+
+                console.log("Formas de pago generadas, posY:", posY);
+
+                // 5. PIE DEL DOCUMENTO
+                // Usuario y Caja - títulos e información más cerca
+                doc.setFontSize(6);
+                doc.setFont("helvetica", "normal");
+                doc.setTextColor(60, 60, 60);
+                
+                const usuario = cabeceraComprobante.USUARIO || "";
+                const caja = cabeceraComprobante.CAJ_DESCRIPCION || "";
+                
+                if (usuario) {
+                    doc.setFont("helvetica", "bold");
+                    doc.text("Usuario: ", margen, posY);
+                    doc.setFont("helvetica", "normal");
+                    const usuarioTruncado = usuario.length > 45 ? usuario.substring(0, 45) + "..." : usuario;
+                    doc.text(usuarioTruncado, margen + 11, posY, { align: 'left' });
+                    posY += 4;
+                }
+                
+                if (caja) {
+                    doc.setFont("helvetica", "bold");
+                    doc.text(caja, margen, posY, { align: 'left' });
+                    posY += 6;
+                }
+
+                // Información de la empresa centrada
+                doc.setFontSize(6);
+                doc.setFont("helvetica", "italic"); // CAMBIADO de normal a italic
+                doc.setTextColor(0, 0, 0);
+                
+                const denominacionEmpresa = empresaPropia.EMP_DENOMINACION_COMERCIAL || "";
+                const razonSocialEmpresa = empresaPropia.EMP_RAZON_SOCIAL || "";
+                const cuitEmpresa = empresaPropia.EMP_DOCUMENTO_NUMERO || "";
+                const domicilioEmpresa = empresaPropia.EMP_DOMICILIO || "";
+                const localidadEmpresa = empresaPropia.LOC_DESCRIPCION || "";
+                const provinciaEmpresa = empresaPropia.PRV_DESCRIPCION || "";
+
+                if (denominacionEmpresa) {
+                    doc.setFont("helvetica", "bolditalic"); // CAMBIADO de bold a bolditalic
+                    doc.text(denominacionEmpresa, margen + (anchoUtil / 2), posY, { align: 'center' });
+                    posY += 3;
+                }
+
+                if (razonSocialEmpresa && razonSocialEmpresa !== denominacionEmpresa) {
+                    doc.setFont("helvetica", "italic"); // CAMBIADO de normal a italic
+                    // Dividir en máximo 2 líneas
+                    const lineasRazonEmp = dividirTexto(doc, razonSocialEmpresa, anchoUtil);
+                    const maxLineas = Math.min(lineasRazonEmp.length, 2);
+                    for (let i = 0; i < maxLineas; i++) {
+                        let linea = lineasRazonEmp[i];
+                        if (i === 1 && lineasRazonEmp.length > 2) {
+                            linea = linea.substring(0, linea.length - 3) + "...";
+                        }
+                        doc.text(linea, margen + (anchoUtil / 2), posY + (i * 3), { align: 'center' });
+                    }
+                    posY += (maxLineas * 3) + 1;
+                }
+
+                if (cuitEmpresa) {
+                    doc.text(`CUIT: ${cuitEmpresa}`, margen + (anchoUtil / 2), posY, { align: 'center' });
+                    posY += 3;
+                }
+
+                if (domicilioEmpresa) {
+                    const direccionCompleta = localidadEmpresa && provinciaEmpresa 
+                        ? `${domicilioEmpresa} - ${localidadEmpresa}, ${provinciaEmpresa}`
+                        : domicilioEmpresa;
+                    // Una sola línea truncada si es necesario
+                    const direccionTruncada = direccionCompleta.length > 60 ? direccionCompleta.substring(0, 60) + "..." : direccionCompleta;
+                    doc.text(direccionTruncada, margen + (anchoUtil / 2), posY, { align: 'center' });
+                    posY += 4;
+                }
+
+                posY += 2;
+
+                // Leyenda final con recuadro gris sin contorno
+                doc.setFillColor(230, 230, 230); // Gris más intenso sin contorno
+                doc.rect(margen, posY - 1, anchoUtil, 6, 'F'); // Solo fill, sin contorno
+                
+                doc.setFontSize(6);
+                doc.setFont("helvetica", "bold");
+                doc.setTextColor(80, 80, 80);
+                const leyenda = "DOCUMENTO NO VÁLIDO COMO FACTURA";
+                doc.text(leyenda, margen + (anchoUtil / 2), posY + 2.5, { align: 'center' }); // AJUSTADO de +2 a +2.5 para centrar
+                posY += 8;
+
+                console.log("Pie del documento generado, posY:", posY);
+
+                // Ajustar altura del documento según contenido
+                const alturaFinal = Math.max(posY + 10, 150);
+                doc.internal.pageSize.height = alturaFinal;
+
+                // Guardar PDF
+                doc.save(nombreArchivo);
+                console.log(`Recibo generado exitosamente como: ${nombreArchivo}`);
+
+                return true;
+            } catch (error) {
+                console.error("Error al generar el recibo:", error);
+                return false;
+            }
+        }
+
+        // Función para dividir texto en líneas según ancho disponible
+        function dividirTexto(doc, texto, anchoMaximo) {
+            if (!texto) return [""];
+            
+            const palabras = texto.split(' ');
+            const lineas = [];
+            let lineaActual = '';
+
+            for (const palabra of palabras) {
+                const lineaConPalabra = lineaActual ? `${lineaActual} ${palabra}` : palabra;
+                const anchoLinea = doc.getTextWidth(lineaConPalabra);
+                
+                if (anchoLinea <= anchoMaximo) {
+                    lineaActual = lineaConPalabra;
+                } else {
+                    if (lineaActual) {
+                        lineas.push(lineaActual);
+                        lineaActual = palabra;
+                    } else {
+                        // Palabra muy larga, cortarla
+                        lineas.push(palabra.substring(0, 30));
+                        lineaActual = palabra.substring(30);
+                    }
+                }
+            }
+
+            if (lineaActual) {
+                lineas.push(lineaActual);
+            }
+
+            return lineas.length > 0 ? lineas : [""];
+        }
+
+        // Funciones de utilidad
+        function formatearMoneda(valor) {
+            if (valor === undefined || valor === null) return "$ 0,00";
+            return new Intl.NumberFormat('es-AR', { 
+                style: 'currency', 
+                currency: 'ARS',
+                minimumFractionDigits: 2 
+            }).format(valor);
+        }
+
+        function formatearFecha(fechaString) {
+            if (!fechaString) return "";
+            
+            try {
+                // Manejar formato DD-MMM-YY (ej: 17-JUN-25)
+                if (fechaString.includes('-') && fechaString.length <= 9) {
+                    const partes = fechaString.split('-');
+                    if (partes.length === 3) {
+                        const dia = parseInt(partes[0]);
+                        const mesTexto = partes[1].toUpperCase();
+                        let anio = parseInt(partes[2]);
+                        
+                        // Convertir año de 2 dígitos a 4 dígitos
+                        if (anio < 100) {
+                            anio = anio < 50 ? anio + 2000 : anio + 1900;
+                        }
+                        
+                        // Mapear nombres de meses
+                        const meses = {
+                            'JAN': 0, 'FEB': 1, 'MAR': 2, 'APR': 3, 'MAY': 4, 'JUN': 5,
+                            'JUL': 6, 'AUG': 7, 'SEP': 8, 'OCT': 9, 'NOV': 10, 'DEC': 11
+                        };
+                        
+                        const mes = meses[mesTexto];
+                        if (mes !== undefined) {
+                            const fecha = new Date(anio, mes, dia);
+                            if (!isNaN(fecha.getTime())) {
+                                return fecha.toLocaleDateString('es-AR', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    year: 'numeric'
+                                });
+                            }
+                        }
+                    }
+                }
+                
+                // Manejar formato DD/MM/YYYY
+                if (fechaString.includes('/')) {
+                    const partes = fechaString.split('/');
+                    if (partes.length === 3) {
+                        const dia = parseInt(partes[0]);
+                        const mes = parseInt(partes[1]) - 1;
+                        let anio = parseInt(partes[2]);
+                        if (anio < 100) anio = anio + 2000;
+                        const fecha = new Date(anio, mes, dia);
+                        
+                        if (!isNaN(fecha.getTime())) {
+                            return fecha.toLocaleDateString('es-AR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                year: 'numeric'
+                            });
+                        }
+                    }
+                }
+                
+                const fecha = new Date(fechaString);
+                if (!isNaN(fecha.getTime())) {
+                    return fecha.toLocaleDateString('es-AR', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric'
+                    });
+                }
+                
+                return String(fechaString);
+            } catch (error) {
+                console.warn("Error al formatear fecha:", error);
+                return String(fechaString);
+            }
+        }
+
+        function formatearNumeroComprobante(puntoVenta, numero) {
+            if (!puntoVenta || !numero) return "";
+            const pv = puntoVenta.toString().padStart(5, '0');
+            const num = numero.toString().padStart(8, '0');
+            return `${pv}-${num}`;
+        }
+
+        // Función para recibir datos desde aplicaciones externas
+        function receiveData(jsonData) {
+            try {
+                let data;
+                if (typeof jsonData === 'string') {
+                    data = JSON.parse(jsonData);
+                } else {
+                    data = jsonData;
+                }
+                const result = generateRecibo(data);
+                if (result) {
+                    mostrarMensaje('success', 'Recibo generado exitosamente.');
+                    return true;
+                } else {
+                    mostrarMensaje('error', 'Error al generar el recibo.');
+                    return false;
+                }
+            } catch (error) {
+                console.error("Error al procesar los datos recibidos:", error);
+                mostrarMensaje('error', 'Error al procesar los datos: ' + error.message);
+                return false;
+            }
+        }
+
+        // Función para mostrar mensajes
+        function mostrarMensaje(tipo, mensaje) {
+            const contenedor = document.getElementById('messageOutput');
+            if (!contenedor) {
+                console.log(`Mensaje (${tipo}): ${mensaje}`);
+                return;
+            }
+            let clase = '';
+            switch(tipo) {
+                case 'success': clase = 'success-message'; break;
+                case 'error': clase = 'error-message'; break;
+                case 'info': clase = 'info-message'; break;
+                default: clase = 'info-message';
+            }
+            contenedor.innerHTML = `<div class="${clase}">${mensaje}</div>`;
+            setTimeout(() => { contenedor.innerHTML = ''; }, 5000);
+        }
+
+        // Función para integración con C#
+        function generatePDF(jsonData) {
+            try {
+                let data;
+                if (typeof jsonData === 'string') {
+                    data = JSON.parse(jsonData);
+                } else {
+                    data = jsonData;
+                }
+                return receiveData(data);
+            } catch (e) {
+                mostrarMensaje('error', 'Error al procesar los datos: ' + e.message);
+                return false;
+            }
+        }
+    </script>
+    
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            margin: 0;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        
+        .header {
+            margin-bottom: 20px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .message-container {
+            margin: 15px 0;
+        }
+        
+        .success-message {
+            background-color: #d4edda;
+            color: #155724;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #155724;
+        }
+        
+        .error-message {
+            background-color: #f8d7da;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #721c24;
+        }
+        
+        .info-message {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            padding: 10px;
+            border-radius: 4px;
+            border-left: 4px solid #0c5460;
+        }
+        
+        .footer {
+            margin-top: 30px;
+            padding-top: 10px;
+            border-top: 1px solid #eee;
+            text-align: left; /* CAMBIADO de center a left */
+            font-size: 0.8em;
+            color: #7f8c8d;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="mainContainer">
+        <div class="header" id="mainHeader">
+            <h1>Generación de Recibos</h1>
+            <p>Sistema listo para recibir datos desde aplicación externa y generar recibos en formato térmico de 78mm.</p>
+        </div>
+        
+        <div class="message-container" id="messageOutput">
+            <div class="info-message">Sistema listo para recibir datos desde aplicación externa.</div>
+        </div>
+        
+        <div class="footer">
+            <p>Generador de Recibos | Versión de Producción | Formato Térmico 78mm</p>
+        </div>
+    </div>
+</body>
+</html>

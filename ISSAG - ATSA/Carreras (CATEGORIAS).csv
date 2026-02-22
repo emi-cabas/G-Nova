@@ -1,0 +1,9 @@
+﻿SCA_NUMERO,SCA_DESCRIPCION,SCA_DESCRIPCION_CORTA,SRV_CODIGO,EST_CODIGO
+1,Tecnicatura Superior en Enfermería,GRO_TSE,2,H
+2,Tecnicatura Superior en Seguridad e Higiene en el Trabajo,GRO_TSHyST,2,H
+3,Tecnicatura Superior en Enfermería,BAR_TSE,2,H
+4,Tecnicatura Superior en Podología,GRO_TSP,2,H
+5, Tecnicatura Superior en  Enfermería,VRE_TSE,2,H
+6,Tecnicatura Superior en Radiología,BAR_TSRx,2,H
+7,Tecnicatura Superior en Radiología,GRO_TSRx,2,H
+8,Tecnicatura Superior en Emergencias Extrahospitalarias,BAR_TSEE,2,H

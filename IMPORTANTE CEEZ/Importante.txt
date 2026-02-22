@@ -1,0 +1,15 @@
+- IDSUMINISTRO. No se usa por el sistema. Ese dato quedó ahí por otra migración que si maneja suministros.
+- En suministros podemos tener mas de una empresa. En SUM_NUMERO podemos tener más de una EMP_NUMERO.
+- Pedir tabla CBT_VENCIMIENTOS que es donde van los vencimientos de los comprobantes. Pedir tabla.
+COSAS QUE NO SE TIENEN QUE PASAR.
+- MON_CODIGO = 1 PARA TODOS LOS COMPROBANTES.
+- Pedir tabla de CBT_VECIMIENTOS.
+1- Los comprobantes que enviaron con saldo 0 efectivamente son adeudados? Porque en el diseño de registros que les pasamos le mencionamos que CBT_SALDO registra el saldo del comprobante. Mirar casos CBT_NUMERO
+2- Por qué no coincide el SUM_NUMERO con el IDSUMINISTRO? esos registros deben ser iguales. A su vez despues usamos IDSUMINISTRO para conectar la tabla de suministros con los medidores. 
+
+4 - Vemos que hay muchos domicilios con CAL_NUMERO = 1, esto es porque efectivamente están sobre esa calle o corresponden a registros donde no tenemos una calle?
+En los casos donde no se pueda mapear correctamente la calle asignemos '999' en CAL_NUMERO.
+
+lo que más nos importa es poder mapear los datos catastrales. 
+los tipos_iva que no esten van a ser NC.
+los loc_numero que vienen 0 les pongo 1 que es zapala.

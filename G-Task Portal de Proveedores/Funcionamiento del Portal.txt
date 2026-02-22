@@ -1,0 +1,37 @@
+Agregar 0 a la izquierda para completar la digitación - Backend.
+Alinear importes.
+Gonza tiene pendiente hablar Edu para centraliz
+Marce se lleva para ver con la ceez
+Yo me llevo para hacer el requerimiento.
+
+A todos los proveedores se les va a pedir empadronamiento. 
+Ingresa como persona física o jurídica.
+Se rellenan todos los datos, rubros, domicilios, etc.
+El teléfono es un dato obligatorio. Ya que se va a enviar un mensaje para que sepa que tiene una notificacion.
+El 2do paso es una DDJJ donde se van subiendo las constancias necesarias.
+Resulta que intervino la consultora que está preparando la certificación.
+Depende de los servicios contratados va a tener que presentar diferentes papeles, por ejemplo pólizas de ART, si hay personas que manejan maquinarias, pólizas de patentes de vehículos.
+Si CALF certifica, las empresas que le presten servicios también tienen que estar certificadas.
+Una vez que el proveedor envía toda la documentación, en el área contable validan la documentación y de ahí pasa al área de compras y le dan el OK. Le envían el user, pass, etc. Vamos a administración de proveedores y ahí vamos a encontrar todos los datos.
+La aprobación vamos a ver si la da CALF a través del portal o si se va a utilizar los COMPROBANTES_ESTADOS que es con lo que estamos aprobando todos los comprobantes.
+La primera vez que ingreso al portal me pide que cambie la contraseña, cuando hacemos el cambio de clave.
+Vamos a la parte de "ya tengo cuenta" y ahi entramos al Portal de Proveedores con todos los datos.
+
+PEDIDOS DE COTIZACIÓN:
+Cuando se emite el pedido de cotización padre PCP se disparan todos los pedidos de cotización de todos los proveedores (hijos).
+VARIANTES: cuando se generan los pedidos y no tengo esa marca, ofrezco otras marcas. Eso es admitir variantes. Necesitamos hasta 5 variantes dijeron en la última reunión.
+Las variantes no necesariamente tienen código porque quizás nunca fueron ofrecidas pero si deben ser luego codificadas para que pasen a la generación del presupuesto.
+
+Una vez generado el presupuesto le aparece en "Mis Presupuestos".
+
+Los presupuestos preselección. Es donde se encuentran los 10 proveedores que fueron elegidos.
+
+Cuando un proveedor fue preseleccionado puede tener la oportunidad de mejorar la oferta.
+En esta etapa el comprador y el proveedor empiezan a tener comunicación más personal y ahí inicia la negociación.
+
+Cuando se resuelva lo de las 5 variantes vamos a estar más cerca de finalizar el portal.
+
+
+No tenemos totalizados los ITEMS 
+
+R030 - Generación de Facturas

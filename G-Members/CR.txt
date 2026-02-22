@@ -1,0 +1,8 @@
+G-Members: es una demo, tenemos que armar una instancia para ATSA.
+El sistema es un sistema de membresía, lo que tenemos que hacer es subirles su base de datos de padrón de afiliados para que no se tengan que subir de a 1.
+Me dan acceso con un user y pass para probarlo.
+
+CREDENCIALES:
+DNI: 30546218488
+Clave: 1234
+Ese es el usuario administrador
